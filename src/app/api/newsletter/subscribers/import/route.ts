@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
+import { logActivity } from '@backend/lib/log-activity'
 
 interface ImportResult {
   imported: number
@@ -87,6 +88,13 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    await logActivity(payload, {
+      action: 'subscriber_imported',
+      actor: user,
+      resourceType: 'newsletter-subscribers',
+      resourceId: 'csv',
+      details: `Imported ${result.imported}, skipped ${result.skipped}, failed ${result.errors.length}`,
+    })
     return NextResponse.json(result)
   } catch (error) {
     console.error('Import error:', error)

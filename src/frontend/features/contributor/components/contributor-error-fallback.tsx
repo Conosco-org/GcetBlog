@@ -3,7 +3,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@frontend/components/ui/card'
 import { Button } from '@frontend/components/ui/button'
 
-export function ContributorErrorFallback() {
+export function ContributorErrorFallback({ retry }: { retry?: () => void }) {
   return (
     <div className="p-8 bg-background min-h-screen">
       <div className="flex items-center justify-center min-h-[400px]">
@@ -18,8 +18,8 @@ export function ContributorErrorFallback() {
             </CardDescription>
           </CardHeader>
           <CardContent className="text-center">
-            <Button onClick={() => window.location.reload()}>
-              Refresh Page
+            <Button type="button" onClick={retry ?? (() => window.location.reload())}>
+              Try again
             </Button>
           </CardContent>
         </Card>

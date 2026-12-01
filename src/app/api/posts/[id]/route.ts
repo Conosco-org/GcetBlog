@@ -76,6 +76,7 @@ export async function DELETE(
     await payload.delete({
       collection: 'posts',
       id,
+      user,
     })
 
     // Revalidate paths
@@ -213,6 +214,7 @@ export async function PATCH(
       id: id,
       data: updateData,
       draft: !isPublishing, // draft: false when publishing to create proper published version
+      user,
     })
 
     // Revalidate if publishing

@@ -30,6 +30,8 @@ import {
   PreviewField,
 } from '@payloadcms/plugin-seo/fields'
 import { slugField } from '@backend/fields/slug'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
+import { logPostChange, logPostDeletion, trackPostWriteMode, trackPublication } from './hooks/editorialActivity'
 
 export const Posts: CollectionConfig<'posts'> = {
   slug: 'posts',
@@ -310,6 +312,21 @@ export const Posts: CollectionConfig<'posts'> = {
       },
     },
     {
+      name: 'publishedBy',
+      type: 'relationship',
+      relationTo: 'users',
+      maxDepth: 0,
+      access: {
+        create: () => false,
+        update: () => false,
+        read: ({ req: { user } }) => Boolean(user && isPostEditor(user)),
+      },
+      admin: {
+        readOnly: true,
+        position: 'sidebar',
+      },
+    },
+    {
       name: 'authors',
       type: 'relationship',
       admin: {
@@ -541,10 +558,12 @@ export const Posts: CollectionConfig<'posts'> = {
     ...slugField(),
   ],
   hooks: {
-    afterChange: [revalidatePost],
+    beforeOperation: [trackPostWriteMode],
+    afterChange: [logPostChange, revalidatePost],
     afterRead: [populateAuthors],
-    afterDelete: [revalidateDelete],
+    afterDelete: [logPostDeletion, revalidateDelete],
     beforeChange: [
+      trackPublication,
       // Hook 1: Auto-calculate readTime from content
       async ({ data, operation }) => {
         if (operation === 'create' || operation === 'update') {
@@ -595,7 +614,7 @@ export const Posts: CollectionConfig<'posts'> = {
       },
       // Hook 4: Set publishedAt once on first publish
       async ({ data, originalDoc }) => {
-        if (data._status === 'published' && !originalDoc?.publishedAt) {
+        if (data._status === 'published' && !data.publishedAt && !originalDoc?.publishedAt) {
           data.publishedAt = new Date()
         }
         return data

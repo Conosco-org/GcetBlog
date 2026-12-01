@@ -5,14 +5,12 @@ import { Button } from '@frontend/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/frontend/components/ui/card'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
 import Link from 'next/link'
+import type { ErrorInfo } from 'next/error'
 
 export default function AdminDashboardError({
   error,
-  reset,
-}: {
-  error: Error & { digest?: string }
-  reset: () => void
-}) {
+  unstable_retry: retry,
+}: ErrorInfo & { error: Error & { digest?: string } }) {
   useEffect(() => {
     console.error('Admin Dashboard Error:', error)
   }, [error])
@@ -36,7 +34,7 @@ export default function AdminDashboardError({
             </p>
           )}
           <div className="flex gap-3 justify-center">
-            <Button onClick={reset} variant="default">
+            <Button type="button" onClick={retry} variant="default">
               <RefreshCw className="h-4 w-4 mr-2" />
               Try Again
             </Button>

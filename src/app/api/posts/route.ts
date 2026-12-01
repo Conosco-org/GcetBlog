@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getPayload } from 'payload'
+import { getPayload, type RequiredDataFromCollectionSlug } from 'payload'
 import { revalidatePath } from 'next/cache'
 import config from '@payload-config'
 import { validateFeaturedRange, validateMetaDescription } from '@frontend/features/posts/lib/post-validation'
@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Set review status based on whether it's a draft or submission
-    let reviewStatus = 'draft'
+    let reviewStatus: RequiredDataFromCollectionSlug<'posts'>['reviewStatus'] = 'draft'
     let submittedForReviewAt = null
     
     if (!canPublish) {
@@ -133,14 +133,14 @@ export async function POST(request: NextRequest) {
       submittedForReviewAt = body.submittedForReviewAt
     }
 
-    const postData: Record<string, unknown> = {
+    const postData: RequiredDataFromCollectionSlug<'posts'> = {
       title: body.title,
       content: lexicalContent,
       categories: body.categories || [],
       authors: canPublish && Array.isArray(body.authors) && body.authors.length > 0
         ? body.authors
         : [user.id],
-      _status: 'draft', // Always create as draft first
+      _status: isPublishing ? 'published' : 'draft',
       reviewStatus,
       submittedForReviewAt,
       heroImage: body.featuredImage || body.heroImage || undefined,
@@ -148,34 +148,19 @@ export async function POST(request: NextRequest) {
       featuredFrom: canPublish ? body.featuredFrom || undefined : undefined,
       featuredUntil: canPublish ? body.featuredUntil || undefined : undefined,
       publishedAt: body.publishDate || body.publishedAt || undefined,
-      contentType: body.contentType || undefined,
       meta: {
-        title: body.meta?.title || body.title,
         description: incomingMetaDescription || (typeof body.content === 'string' ? body.content.substring(0, 160) : ''),
       },
     }
 
-    // Create the post as a draft first
-    const draft = await payload.create({
+    const post = await payload.create({
       collection: 'posts',
       data: postData,
-      draft: true,
+      draft: !isPublishing,
+      user,
     })
 
-    let post = draft
-
-    // If publishing, update with draft: false to properly create a published version
     if (isPublishing) {
-      post = await payload.update({
-        collection: 'posts',
-        id: draft.id,
-        data: {
-          _status: 'published',
-          publishedAt: body.publishedAt || new Date().toISOString(),
-        },
-        draft: false,
-      })
-
       // Revalidate public pages
       revalidatePath('/')
       revalidatePath('/posts')

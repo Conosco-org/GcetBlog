@@ -1,6 +1,8 @@
 'use client'
 
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
+import Link from 'next/link'
+import { TabLinkStatus } from '@frontend/components/base/TabLinkStatus'
 import { Card } from '@/frontend/components/ui/card'
 import { QueueTableClient } from './QueueTableClient'
 import { CommentModerationView } from './CommentModerationView'
@@ -61,53 +63,43 @@ export function QueueTabs({
   isAdmin,
   query,
 }: QueueTabsProps) {
-  const router = useRouter()
   const searchParams = useSearchParams()
 
-  const handleTabChange = (tab: string) => {
+  const tabHref = (tab: string) => {
     const params = new URLSearchParams(searchParams.toString())
     params.set('tab', tab)
     // Reset to page 1 when switching tabs
-    params.set('page', '1')
-    router.push(`/editor/queue?${params.toString()}`)
+    params.delete('page')
+    return `/editor/queue?${params.toString()}`
   }
+
+  const views = [
+    { tab: 'posts', label: 'Post Approvals', count: pendingPostsCount },
+    { tab: 'comments', label: 'Comment Moderation', count: pendingCommentsCount },
+    { tab: 'archive', label: 'Archive', count: archivedItemsCount },
+  ]
 
   return (
     <>
       {/* Tabs Navigation */}
       <Card className="mb-6">
         <div className="border-b">
-          <nav className="flex">
-            <button
-              onClick={() => handleTabChange('posts')}
-              className={`px-6 py-4 text-sm font-medium transition-colors ${
-                activeTab === 'posts'
-                  ? 'text-primary border-b-2 border-primary'
-                  : 'text-muted-foreground hover:text-foreground hover:border-b-2 hover:border-muted-foreground'
-              }`}
-            >
-              Post Approvals ({pendingPostsCount})
-            </button>
-            <button
-              onClick={() => handleTabChange('comments')}
-              className={`px-6 py-4 text-sm font-medium transition-colors ${
-                activeTab === 'comments'
-                  ? 'text-primary border-b-2 border-primary'
-                  : 'text-muted-foreground hover:text-foreground hover:border-b-2 hover:border-muted-foreground'
-              }`}
-            >
-              Comment Moderation ({pendingCommentsCount})
-            </button>
-            <button
-              onClick={() => handleTabChange('archive')}
-              className={`px-6 py-4 text-sm font-medium transition-colors ${
-                activeTab === 'archive'
-                  ? 'text-primary border-b-2 border-primary'
-                  : 'text-muted-foreground hover:text-foreground hover:border-b-2 hover:border-muted-foreground'
-              }`}
-            >
-              Archive ({archivedItemsCount})
-            </button>
+          <nav aria-label="Review queue views" className="flex flex-wrap">
+            {views.map(({ tab, label, count }) => (
+              <Link
+                key={tab}
+                href={tabHref(tab)}
+                aria-current={activeTab === tab ? 'page' : undefined}
+                className={`inline-flex items-center border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-5 ${
+                  activeTab === tab
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-muted-foreground hover:border-muted-foreground hover:text-foreground'
+                }`}
+              >
+                {label} ({count})
+                <TabLinkStatus />
+              </Link>
+            ))}
             <button
               className="px-6 py-4 text-sm font-medium text-muted-foreground/50 cursor-not-allowed"
               disabled

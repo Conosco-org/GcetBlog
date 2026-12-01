@@ -6,6 +6,7 @@ import type { User } from '@/shared/types/payload-types'
 import { EditorLayoutClient } from '@/frontend/features/editor/components/editor-layout-client'
 import type { Metadata } from 'next'
 import { getActiveArchiveWhere } from '@backend/archive/service'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -34,11 +35,7 @@ export default async function EditorLayout({
   }
 
   const typedUser = user as User & { role: string }
-  const isAdmin = Boolean((typedUser as unknown as Record<string, unknown>).isAdmin)
-
-  // Only editors and admins can access the editor dashboard and its routes
-  // Contributors should use their own dashboard
-  if (typedUser.role !== 'editor' && !isAdmin) {
+  if (!isPostEditor(user)) {
     redirect('/contributor')
   }
 

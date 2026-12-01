@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 export async function deletePost(postId: string) {
   try {
@@ -14,8 +15,7 @@ export async function deletePost(postId: string) {
     const { user } = await payload.auth({ headers: requestHeaders })
 
     // Allow both editors and admins
-    const userRole = (user as { role: string })?.role
-    if (!user || (userRole !== 'editor' && userRole !== 'admin')) {
+    if (!user || !isPostEditor(user)) {
       throw new Error('Editor or admin access required')
     }
 
@@ -37,24 +37,8 @@ export async function deletePost(postId: string) {
       id: postId,
       overrideAccess: true,
       depth: 0,
+      user,
     })
-
-    // Create audit log entry
-    try {
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'delete_post',
-          resourceType: 'posts',
-          resourceId: postId,
-          user: user.id,
-          details: `Deleted post: ${post.title}`,
-          timestamp: new Date().toISOString(),
-        },
-      })
-    } catch {
-      // Silently fail if audit log cannot be created
-    }
 
     revalidatePath('/editor/content')
     revalidatePath('/posts')
@@ -79,8 +63,7 @@ export async function unpublishPost(postId: string) {
     const { user } = await payload.auth({ headers: requestHeaders })
 
     // Allow both editors and admins
-    const userRole = (user as { role: string })?.role
-    if (!user || (userRole !== 'editor' && userRole !== 'admin')) {
+    if (!user || !isPostEditor(user)) {
       throw new Error('Editor or admin access required')
     }
 
@@ -106,24 +89,8 @@ export async function unpublishPost(postId: string) {
         _status: 'draft',
         reviewStatus: 'draft',
       },
+      user,
     })
-
-    // Create audit log entry
-    try {
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'unpublish_post',
-          resourceType: 'posts',
-          resourceId: postId,
-          user: user.id,
-          details: `Unpublished post: ${post.title}`,
-          timestamp: new Date().toISOString(),
-        },
-      })
-    } catch (error) {
-      console.error('Could not create audit log:', error)
-    }
 
     revalidatePath('/editor/content')
     revalidatePath('/posts')

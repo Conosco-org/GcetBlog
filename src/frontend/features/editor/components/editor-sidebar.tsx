@@ -72,7 +72,7 @@ export function EditorSidebar({
       icon: <PenSquare className="w-5 h-5" />,
     },
     {
-      label: 'My Drafts',
+      label: 'Drafts',
       href: '/editor/drafts',
       icon: <FilePlus className="w-5 h-5" />,
     },

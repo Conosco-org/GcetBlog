@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import type { Post } from '@shared/types/payload-types'
+import { approvePost } from '../queue/actions'
 import { SearchInput } from '@frontend/components/base/SearchInput'
 import { EmptyState } from '@frontend/components/base/EmptyState'
 import { Card, CardContent, CardHeader, CardTitle } from '@frontend/components/ui/card'
@@ -23,12 +24,14 @@ import {
   AlertDialogTitle,
 } from '@frontend/components/ui/alert-dialog'
 
+type Draft = Pick<Post, 'id' | 'title' | 'slug' | 'updatedAt' | 'reviewStatus' | 'populatedAuthors'>
+
 interface EditorDraftsClientProps {
-  drafts: Post[]
+  drafts: Draft[]
   totalPages: number
   currentPage: number
   totalItems: number
-  pageSize: number
+  studentArticles: boolean
   query: string
 }
 
@@ -37,6 +40,7 @@ export function EditorDraftsClient({
   totalPages,
   currentPage,
   totalItems,
+  studentArticles,
   query,
 }: EditorDraftsClientProps) {
   const router = useRouter()
@@ -44,10 +48,10 @@ export function EditorDraftsClient({
   const searchParams = useSearchParams()
   const { toast } = useToast()
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
-  const [postToDelete, setPostToDelete] = useState<Post | null>(null)
+  const [postToDelete, setPostToDelete] = useState<Draft | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [publishDialogOpen, setPublishDialogOpen] = useState(false)
-  const [postToPublish, setPostToPublish] = useState<Post | null>(null)
+  const [postToPublish, setPostToPublish] = useState<Draft | null>(null)
   const [isPublishing, setIsPublishing] = useState(false)
 
   const goToPage = (page: number) => {
@@ -60,7 +64,7 @@ export function EditorDraftsClient({
     router.push(`${pathname}?${params.toString()}`)
   }
 
-  const handleDeleteClick = (post: Post) => {
+  const handleDeleteClick = (post: Draft) => {
     setPostToDelete(post)
     setDeleteDialogOpen(true)
   }
@@ -101,7 +105,7 @@ export function EditorDraftsClient({
     }
   }
 
-  const handlePublishClick = (post: Post) => {
+  const handlePublishClick = (post: Draft) => {
     setPostToPublish(post)
     setPublishDialogOpen(true)
   }
@@ -111,17 +115,20 @@ export function EditorDraftsClient({
 
     setIsPublishing(true)
     try {
-      const response = await fetch(`/api/posts/${postToPublish.id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          _status: 'published',
-        }),
-      })
+      let result
+      if (postToPublish.reviewStatus === 'pending_review') {
+        result = await approvePost(postToPublish.id)
+      } else {
+        const response = await fetch(`/api/posts/${postToPublish.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ _status: 'published' }),
+        })
+        const data = await response.json()
+        result = { success: response.ok, message: data.message || data.error }
+      }
 
-      if (response.ok) {
+      if (result.success) {
         toast({
           title: 'Success',
           description: 'Post published successfully',
@@ -130,10 +137,9 @@ export function EditorDraftsClient({
         setPostToPublish(null)
         router.refresh()
       } else {
-        const data = await response.json()
         toast({
           title: 'Error',
-          description: data.error || 'Failed to publish post',
+          description: result.message || 'Failed to publish post',
           variant: 'destructive',
         })
       }
@@ -165,8 +171,8 @@ export function EditorDraftsClient({
         <EmptyState
           icon={FileText}
           title="No drafts"
-          description={query ? 'Try adjusting your search' : 'Start writing a new post'}
-          action={
+          description={query ? 'Try adjusting your search' : studentArticles ? 'Student drafts will appear here.' : 'Start writing a new post'}
+          action={studentArticles ? undefined :
             <Button asChild>
               <Link href="/editor/posts/create">
                 <Plus className="h-4 w-4 mr-2" />
@@ -182,8 +188,15 @@ export function EditorDraftsClient({
               <CardHeader>
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-lg line-clamp-2">{post.title}</CardTitle>
-                  <Badge variant="outline">Draft</Badge>
+                  <Badge variant="outline">
+                    {post.reviewStatus === 'pending_review' ? 'Pending review' : post.reviewStatus === 'requesting_changes' ? 'Changes requested' : 'Draft'}
+                  </Badge>
                 </div>
+                {studentArticles && post.populatedAuthors?.length ? (
+                  <p className="text-sm text-muted-foreground">
+                    {post.populatedAuthors.map((author) => author.name).filter(Boolean).join(', ')}
+                  </p>
+                ) : null}
                 <p className="text-xs text-muted-foreground">
                   Last edited: {formatDateTime(post.updatedAt)}
                 </p>

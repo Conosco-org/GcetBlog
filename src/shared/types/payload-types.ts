@@ -327,6 +327,7 @@ export interface Post {
    */
   voteCount?: number | null;
   publishedAt?: string | null;
+  publishedBy?: (string | null) | User;
   authors?: (string | User)[] | null;
   /**
    * When editor last gave feedback
@@ -1093,12 +1094,16 @@ export interface PageView {
 export interface AdminLog {
   id: string;
   action:
+    | 'create_post'
+    | 'update_post'
+    | 'publish_post'
     | 'approve_post'
     | 'reject_post'
     | 'delete_post'
     | 'unpublish_post'
     | 'approve_comment'
     | 'reject_comment'
+    | 'delete_comment'
     | 'spam_comment'
     | 'comment_reported'
     | 'role_change'
@@ -1125,6 +1130,7 @@ export interface AdminLog {
    * User who performed the action
    */
   user: string | User;
+  actorName?: string | null;
   /**
    * Additional details about the action
    */
@@ -2145,6 +2151,7 @@ export interface PostsSelect<T extends boolean = true> {
   commentCount?: T;
   voteCount?: T;
   publishedAt?: T;
+  publishedBy?: T;
   authors?: T;
   editorFeedbackAt?: T;
   feedbackGivenBy?: T;
@@ -2400,6 +2407,7 @@ export interface AdminLogsSelect<T extends boolean = true> {
   resourceType?: T;
   resourceId?: T;
   user?: T;
+  actorName?: T;
   details?: T;
   timestamp?: T;
   ipAddress?: T;

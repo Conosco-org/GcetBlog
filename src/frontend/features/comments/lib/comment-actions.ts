@@ -3,7 +3,9 @@
 import { getPayload } from 'payload'
 import config from '@payload-config'
 import { revalidatePath } from 'next/cache'
-import { getMeUser } from '@backend/lib/get-me-user' // TODO: This utility needs to be moved to shared
+import { headers } from 'next/headers'
+import { logActivity } from '@backend/lib/log-activity'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 /**
  * Shared comment moderation actions
@@ -26,9 +28,9 @@ interface ModerationResult {
  */
 export async function approveComments(commentIds: string[]): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
-  if (!user || user.role !== 'editor') {
+  if (!user || !isPostEditor(user)) {
     return { success: false, error: 'Unauthorized: Editor access required' }
   }
 
@@ -46,15 +48,11 @@ export async function approveComments(commentIds: string[]): Promise<ModerationR
         },
       })
 
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'approve_comment',
-          user: user.id,
-          resourceType: 'comments',
-          resourceId: commentId,
-          timestamp: new Date().toISOString(),
-        },
+      await logActivity(payload, {
+        action: 'approve_comment',
+        actor: user,
+        resourceType: 'comments',
+        resourceId: commentId,
       })
 
       results.success++
@@ -86,9 +84,9 @@ export async function rejectComments(
   customReason?: string
 ): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
-  if (!user || user.role !== 'editor') {
+  if (!user || !isPostEditor(user)) {
     return { success: false, error: 'Unauthorized: Editor access required' }
   }
 
@@ -108,16 +106,12 @@ export async function rejectComments(
         },
       })
 
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'reject_comment',
-          user: user.id,
-          resourceType: 'comments',
-          resourceId: commentId,
-          timestamp: new Date().toISOString(),
-          details: JSON.stringify({ reason, customReason }),
-        },
+      await logActivity(payload, {
+        action: 'reject_comment',
+        actor: user,
+        resourceType: 'comments',
+        resourceId: commentId,
+        details: JSON.stringify({ reason, customReason }),
       })
 
       results.success++
@@ -145,9 +139,9 @@ export async function rejectComments(
  */
 export async function markAsSpam(commentIds: string[], spamType: string): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
-  if (!user || user.role !== 'editor') {
+  if (!user || !isPostEditor(user)) {
     return { success: false, error: 'Unauthorized: Editor access required' }
   }
 
@@ -166,16 +160,12 @@ export async function markAsSpam(commentIds: string[], spamType: string): Promis
         },
       })
 
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'spam_comment',
-          user: user.id,
-          resourceType: 'comments',
-          resourceId: commentId,
-          timestamp: new Date().toISOString(),
-          details: JSON.stringify({ spamType }),
-        },
+      await logActivity(payload, {
+        action: 'spam_comment',
+        actor: user,
+        resourceType: 'comments',
+        resourceId: commentId,
+        details: JSON.stringify({ spamType }),
       })
 
       results.success++
@@ -203,9 +193,9 @@ export async function markAsSpam(commentIds: string[], spamType: string): Promis
  */
 export async function deleteComments(commentIds: string[]): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
-  if (!user || user.role !== 'editor') {
+  if (!user || !isPostEditor(user)) {
     return { success: false, error: 'Unauthorized: Editor access required' }
   }
 
@@ -218,15 +208,11 @@ export async function deleteComments(commentIds: string[]): Promise<ModerationRe
         id: commentId,
       })
 
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'spam_comment',
-          user: user.id,
-          resourceType: 'comments',
-          resourceId: commentId,
-          timestamp: new Date().toISOString(),
-        },
+      await logActivity(payload, {
+        action: 'delete_comment',
+        actor: user,
+        resourceType: 'comments',
+        resourceId: commentId,
       })
 
       results.success++
@@ -258,9 +244,9 @@ export async function modifyCommentContent(
   reason: string
 ): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
-  if (!user || user.role !== 'editor') {
+  if (!user || !isPostEditor(user)) {
     return { success: false, error: 'Unauthorized: Editor access required' }
   }
 
@@ -291,6 +277,14 @@ export async function modifyCommentContent(
     revalidatePath('/editor/queue')
     revalidatePath('/editor/comments')
 
+    await logActivity(payload, {
+      action: 'content_moderation',
+      actor: user,
+      resourceType: 'comments',
+      resourceId: commentId,
+      details: reason,
+    })
+
     return { success: true, message: 'Comment modified successfully' }
   } catch (error) {
     return {
@@ -305,7 +299,7 @@ export async function modifyCommentContent(
  */
 export async function deleteOwnComment(commentId: string): Promise<ModerationResult> {
   const payload = await getPayload({ config })
-  const { user } = await getMeUser()
+  const { user } = await payload.auth({ headers: await headers() })
 
   if (!user) {
     return { success: false, error: 'Unauthorized: Login required' }
