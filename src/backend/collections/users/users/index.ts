@@ -1,11 +1,20 @@
-import type { CollectionConfig } from 'payload'
+import type { Access, CollectionConfig, FieldAccess } from 'payload'
 
-import { isAuthenticated } from '@backend/access/is-authenticated'
 import { isAdminAccess } from '@backend/access/is-admin-access'
 import { adminOrSelf } from '@backend/access/admin-or-self'
 import type { User } from '@/shared/types/payload-types'
 
 type LinkedProvider = NonNullable<User['linkedProviders']>[number]
+
+export const trustedUserProvisioning = Symbol('trusted user provisioning')
+
+const canSetPrivileges: FieldAccess = ({ req: { user } }) =>
+  user?.isAdmin === true && user.canManageAdmins === true
+
+const protectAdminManagers: Access = ({ req: { user } }) => {
+  if (user?.isAdmin !== true) return false
+  return { canManageAdmins: { not_equals: true } }
+}
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -14,10 +23,17 @@ export const Users: CollectionConfig = {
       if (!user || typeof user !== 'object') return false
       return Boolean((user as unknown as Record<string, unknown>).isAdmin === true)
     },
-    create: isAuthenticated,
-    delete: isAdminAccess,
+    create: isAdminAccess,
+    delete: protectAdminManagers,
     read: adminOrSelf,
-    update: adminOrSelf,
+    update: (args) => {
+      const { user } = args.req
+      if (user?.isAdmin !== true || user.canManageAdmins === true) return adminOrSelf(args)
+
+      return {
+        or: [{ id: { equals: user.id } }, { canManageAdmins: { not_equals: true } }],
+      }
+    },
   },
   admin: {
     defaultColumns: ['name', 'email', 'role'],
@@ -59,6 +75,19 @@ export const Users: CollectionConfig = {
       },
     ],
     beforeChange: [
+      ({ context, data, operation, req }) => {
+        // Payload's first-user registration can create with access overridden.
+        if (
+          operation === 'create' &&
+          !canSetPrivileges({ req }) &&
+          context.userProvisioning !== trustedUserProvisioning
+        ) {
+          data.role = 'contributor'
+          data.isAdmin = false
+          data.canManageAdmins = false
+        }
+        return data
+      },
       // Ensure 'local' is in linkedProviders if a user sets a password
       ({ data, originalDoc }) => {
         if (data?.password) {
@@ -95,10 +124,8 @@ export const Users: CollectionConfig = {
       ],
       defaultValue: 'contributor',
       access: {
-        update: ({ req }) => {
-          const user = req.user as { role?: string } | undefined
-          return user?.role === 'admin'
-        },
+        create: canSetPrivileges,
+        update: canSetPrivileges,
       },
     },
     {
@@ -110,10 +137,8 @@ export const Users: CollectionConfig = {
         position: 'sidebar',
       },
       access: {
-        update: ({ req }) => {
-          const user = req.user as { role?: string; isAdmin?: boolean } | undefined
-          return user?.isAdmin === true
-        },
+        create: canSetPrivileges,
+        update: canSetPrivileges,
       },
     },
     {
@@ -125,10 +150,8 @@ export const Users: CollectionConfig = {
         position: 'sidebar',
       },
       access: {
-        update: ({ req }) => {
-          const user = req.user as { canManageAdmins?: boolean } | undefined
-          return user?.canManageAdmins === true
-        },
+        create: canSetPrivileges,
+        update: canSetPrivileges,
       },
     },
     {
@@ -247,7 +270,7 @@ export const Users: CollectionConfig = {
         readOnly: true,
       },
       access: {
-        // Only server-side code (overrideAccess) can change this
+        create: () => false,
         update: () => false,
       },
     },
@@ -261,6 +284,7 @@ export const Users: CollectionConfig = {
         readOnly: true,
       },
       access: {
+        create: () => false,
         update: () => false,
       },
     },
@@ -274,6 +298,7 @@ export const Users: CollectionConfig = {
         readOnly: true,
       },
       access: {
+        create: () => false,
         update: () => false,
       },
     },
@@ -286,6 +311,7 @@ export const Users: CollectionConfig = {
         readOnly: true,
       },
       access: {
+        create: () => false,
         update: () => false,
       },
     },

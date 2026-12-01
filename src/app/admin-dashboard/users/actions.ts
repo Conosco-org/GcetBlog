@@ -6,6 +6,10 @@ import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 
 export async function changeUserRole(userId: string, newRole: 'contributor' | 'editor') {
+  if (newRole !== 'contributor' && newRole !== 'editor') {
+    return { success: false, message: 'Invalid user role' }
+  }
+
   try {
     const payload = await getPayload({ config: configPromise })
     const requestHeaders = await headers()
@@ -86,6 +90,8 @@ export async function deleteUser(userId: string) {
     await payload.delete({
       collection: 'users',
       id: userId,
+      overrideAccess: false,
+      user,
     })
 
     // Log the action
@@ -125,7 +131,7 @@ export async function toggleAdminStatus(userId: string) {
       depth: 0,
     })
 
-    if (!fullUser.canManageAdmins) {
+    if (!fullUser.isAdmin || !fullUser.canManageAdmins) {
       return { success: false, message: 'Only super admins can toggle admin status' }
     }
 
@@ -200,7 +206,7 @@ export async function toggleCanManageAdmins(userId: string) {
       depth: 0,
     })
 
-    if (!fullUser.canManageAdmins) {
+    if (!fullUser.isAdmin || !fullUser.canManageAdmins) {
       return { success: false, message: 'Only super admins can manage super admin status' }
     }
 
