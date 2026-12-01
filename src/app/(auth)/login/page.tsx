@@ -1,8 +1,8 @@
 import { getCurrentUser } from './actions'
 import { redirect } from 'next/navigation'
-import { RegisterLink } from './RegisterLink'
 import { LoginForm } from '../../../frontend/features/auth/components/login-form'
 import type { Metadata } from 'next'
+import { safeSignInRedirect } from '@shared/lib/safe-sign-in-redirect'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -19,16 +19,14 @@ export default async function LoginPage({
 }) {
   // Await searchParams (Next.js 15 requirement)
   const params = await searchParams
+  const redirectTo = safeSignInRedirect(params.redirect)
   
   // If user is already logged in, redirect to appropriate dashboard or requested page
   const user = await getCurrentUser()
 
   if (user) {
     // If there's a redirect parameter, validate and use it
-    const redirectTo = params.redirect
-    
-    if (redirectTo && redirectTo.startsWith('/')) {
-      // Ensure redirect is to a safe internal path
+    if (redirectTo) {
       redirect(redirectTo)
     }
     
@@ -62,13 +60,11 @@ export default async function LoginPage({
           )}
         </div>
 
-        <LoginForm redirectTo={params.redirect} />
+        <LoginForm redirectTo={redirectTo} />
 
-        <div className="text-center">
-          <p className="text-sm text-muted-foreground">
-            Don&apos;t have an account? <RegisterLink />
-          </p>
-        </div>
+        <p className="text-center text-sm text-muted-foreground">
+          New here? Sign in with Google or Microsoft to create a contributor account.
+        </p>
       </div>
     </div>
   )

@@ -1,277 +1,78 @@
-import { NextRequest, NextResponse } from 'next/server'
+﻿import { type NextRequest } from 'next/server'
 import { getPayload } from 'payload'
-import config from '@payload-config'
-import { createPayloadOAuthSession } from '@backend/auth/oauth-session'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
-import type { User } from '@/shared/types/payload-types'
-
-type LinkedProvider = NonNullable<User['linkedProviders']>[number]
-
-interface MicrosoftTokenResponse {
-  access_token: string
-  id_token: string
-  token_type: string
-  expires_in: number
-  refresh_token?: string
-}
+import config from '@payload-config'
+import {
+  completeOAuthSignIn,
+  normalizeOAuthEmail,
+  OAuthEnrollmentError,
+  oauthLoginError,
+  resolveOAuthAccount,
+} from '@backend/auth/oauth-accounts'
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
   const code = searchParams.get('code')
   const state = searchParams.get('state')
-  const error = searchParams.get('error')
+  if (searchParams.has('error')) return oauthLoginError(request, 'Microsoft sign-in failed or was cancelled.')
 
-  // Check for errors from Microsoft
-  if (error) {
-    return NextResponse.redirect(
-      new URL(`/login?message=${encodeURIComponent('Microsoft sign-in failed or was cancelled')}`, request.url),
-    )
-  }
-
-  if (!code || !state) {
-    return NextResponse.redirect(
-      new URL('/login?message=Invalid OAuth response', request.url),
-    )
-  }
-
-  // 1. Validate OAuth state
-  const storedState = request.cookies.get('microsoft-oauth-state')?.value
-  if (!storedState || storedState !== state) {
-    return NextResponse.redirect(
-      new URL('/login?message=Invalid OAuth state. Please try again.', request.url),
-    )
+  if (!code || !state || request.cookies.get('microsoft-oauth-state')?.value !== state) {
+    return oauthLoginError(request, 'Invalid Microsoft sign-in response. Please try again.')
   }
 
   try {
-    const tenantId = process.env.MICROSOFT_TENANT_ID!
-    const clientId = process.env.MICROSOFT_CLIENT_ID!
-    const clientSecret = process.env.MICROSOFT_CLIENT_SECRET!
-    const redirectUri =
-      process.env.MICROSOFT_REDIRECT_URI ||
-      `${getBaseUrl(request)}/api/auth/microsoft/callback`
+    const tenant = process.env.MICROSOFT_TENANT_ID
+    const clientId = process.env.MICROSOFT_CLIENT_ID
+    const clientSecret = process.env.MICROSOFT_CLIENT_SECRET
+    if (!tenant || !clientId || !clientSecret) return oauthLoginError(request, 'Microsoft sign-in is not configured.')
 
-    // 2. Exchange authorization code for tokens
-    const tokenUrl = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`
-    const tokenResponse = await fetch(tokenUrl, {
+    const proto = request.headers.get('x-forwarded-proto') || 'http'
+    const host = request.headers.get('host') || 'localhost:3000'
+    const redirectUri = process.env.MICROSOFT_REDIRECT_URI || `${proto}://${host}/api/auth/microsoft/callback`
+    const authority = `https://login.microsoftonline.com/${tenant}`
+    const response = await fetch(`${authority}/oauth2/v2.0/token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
+        code,
         client_id: clientId,
         client_secret: clientSecret,
-        code,
         redirect_uri: redirectUri,
         grant_type: 'authorization_code',
       }),
     })
+    if (!response.ok) return oauthLoginError(request, 'Failed to authenticate with Microsoft.')
 
-    if (!tokenResponse.ok) {
-      console.error('Microsoft token exchange failed:', await tokenResponse.text())
-      return NextResponse.redirect(
-        new URL('/login?message=Failed to authenticate with Microsoft', request.url),
-      )
-    }
+    const { id_token } = await response.json()
+    if (typeof id_token !== 'string') return oauthLoginError(request, 'Microsoft did not return an identity.')
 
-    const tokens: MicrosoftTokenResponse = await tokenResponse.json()
-    if (!tokens.id_token) {
-      return NextResponse.redirect(
-        new URL('/login?message=No ID token returned from Microsoft', request.url),
-      )
-    }
-
-    // 3. Cryptographically verify the ID token using jose and Microsoft's JWKS
-    const jwksUri = `https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`
-    const JWKS = createRemoteJWKSet(new URL(jwksUri))
-
-    const { payload: jwtClaims } = await jwtVerify(tokens.id_token, JWKS, {
-      issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+    const keys = createRemoteJWKSet(new URL(`${authority}/discovery/v2.0/keys`))
+    const issuer = `${authority}/v2.0`
+    const { payload: claims } = await jwtVerify(id_token, keys, {
+      issuer,
       audience: clientId,
+      requiredClaims: ['tid', 'oid', 'exp'],
     })
-
-    // 4. Strict Tenant Check
-    const tid = jwtClaims.tid as string
-    if (tid !== tenantId) {
-      console.warn(`Tenant mismatch: token tid=${tid}, expected=${tenantId}`)
-      return NextResponse.redirect(
-        new URL('/login?message=This Microsoft account is not a GCET work or school account.', request.url),
-      )
+    if (claims.tid !== tenant || typeof claims.oid !== 'string' || !claims.oid) {
+      return oauthLoginError(request, 'Use your GCET Microsoft work or school account.')
     }
 
-    // 5. Determine the most reliable identifier and check GCET domain
-    const emailClaim = (jwtClaims.preferred_username || jwtClaims.email || jwtClaims.upn) as string | undefined
-    if (!emailClaim) {
-      return NextResponse.redirect(
-        new URL('/login?message=No email associated with Microsoft account', request.url),
-      )
-    }
-
-    const normalizedEmail = emailClaim.trim().toLowerCase()
-    if (!normalizedEmail.endsWith('@gcet.edu.in')) {
-      return NextResponse.redirect(
-        new URL('/login?message=Please use your @gcet.edu.in work or school account.', request.url),
-      )
-    }
-
-    const oid = jwtClaims.oid as string
-    if (!oid) {
-      return NextResponse.redirect(
-        new URL('/login?message=Invalid Microsoft identity (missing oid)', request.url),
-      )
-    }
+    const email = normalizeOAuthEmail(claims.preferred_username ?? claims.upn)
+    const tenantIdentity = !claims.idp || claims.idp === issuer || claims.idp === `https://sts.windows.net/${tenant}/`
 
     const payload = await getPayload({ config })
-
-    let user = null
-    let isNewUser = false
-
-    // 6. Existing Microsoft User Lookup (FIRST lookup by oid and tid)
-    const usersByMs = await payload.find({
-      collection: 'users',
-      where: {
-        and: [
-          { microsoftSubId: { equals: oid } },
-          { microsoftTenantId: { equals: tid } },
-        ],
-      },
-      limit: 1,
-      overrideAccess: true,
-    })
-
-    if (usersByMs.docs.length > 0) {
-      user = usersByMs.docs[0]
-    } else {
-      // 7. First-Time Microsoft Linking (fallback to email)
-      const usersByEmail = await payload.find({
-        collection: 'users',
-        where: { email: { equals: normalizedEmail } },
-        limit: 1,
-        overrideAccess: true,
-      })
-
-      if (usersByEmail.docs.length > 0) {
-        user = usersByEmail.docs[0]
-        
-        // Conflict Protection: If the user already has a different microsoftSubId linked, reject safely
-        if (user.microsoftSubId && user.microsoftSubId !== oid) {
-          console.error(`Identity conflict: Email ${normalizedEmail} belongs to a user with MS oid ${user.microsoftSubId}, but login attempted with oid ${oid}.`)
-          return NextResponse.redirect(
-            new URL('/login?message=We couldn\'t safely link this Microsoft account. Please contact an administrator.', request.url),
-          )
-        }
-
-        const currentProviders: LinkedProvider[] = (user.linkedProviders || []) as LinkedProvider[]
-        const newProviders: LinkedProvider[] = currentProviders.includes('microsoft') ? currentProviders : [...currentProviders, 'microsoft']
-        
-        user = await payload.update({
-          collection: 'users',
-          id: user.id,
-          data: {
-            microsoftSubId: oid,
-            microsoftTenantId: tid,
-            linkedProviders: newProviders,
-          },
-          overrideAccess: true,
-        })
-      } else {
-        // CASE B — no user found. Create one.
-        // We use a cryptographically secure random password that the user doesn't know and won't use.
-        // This is safe because Payload requires a password for 'auth: true' collections on creation.
-        // The user will log in via OAuth instead.
-        const tempPassword = generateSecurePassword()
-        user = await payload.create({
-          collection: 'users',
-          data: {
-            name: (jwtClaims.name as string) || normalizedEmail.split('@')[0],
-            email: normalizedEmail,
-            password: tempPassword,
-            role: 'contributor',
-            bio: '',
-            linkedProviders: ['microsoft'],
-            microsoftSubId: oid,
-            microsoftTenantId: tid,
-          },
-          overrideAccess: true,
-        })
-        isNewUser = true
-      }
-    }
-
-    if (!user) {
-      return NextResponse.redirect(
-        new URL('/login?message=Failed to create or find user account', request.url),
-      )
-    }
-
-
-
-    // 8. Create Payload Session Safely
-    const { token, cookieName } = await createPayloadOAuthSession({
+    const account = await resolveOAuthAccount(
       payload,
-      user,
-    })
-
-    // Determine redirect path
-    let redirectPath: string
-
-    if (isNewUser) {
-      // First time users might still want to set a local password, 
-      // or we can redirect them to dashboard. We'll use the same as Google for consistency if needed, 
-      // but let's just use dashboard logic.
-      redirectPath = '/contributor' 
-      // Note: we could redirect to /set-password, but let's just go to dashboard for now
-      // Actually, for Google we redirected to '/set-password' for new users. Let's do the same.
-      redirectPath = '/set-password'
-    } else {
-      const savedRedirect = request.cookies.get('microsoft-oauth-redirect')?.value
-      const typedUser = user as unknown as { isAdmin?: boolean; role?: string }
-      redirectPath =
-        savedRedirect && savedRedirect.startsWith('/')
-          ? savedRedirect
-          : typedUser?.isAdmin
-            ? '/admin-dashboard'
-            : typedUser?.role === 'editor'
-              ? '/editor'
-              : '/contributor'
-    }
-
-
-
-    const response = NextResponse.redirect(new URL(redirectPath, request.url))
-
-    const collectionConfig = payload.collections['users'].config
-    const tokenExpiration = collectionConfig.auth?.tokenExpiration || 7200
-
-    response.cookies.set(cookieName, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: tokenExpiration,
-    })
-
-    // Clean up OAuth state cookies
-    response.cookies.delete('microsoft-oauth-state')
-    response.cookies.delete('microsoft-oauth-redirect')
-
-    return response
-  } catch (error) {
-    console.error('[MicrosoftAuth] callback error', {
-      message: error instanceof Error ? error.message : 'Unknown error'
-    })
-    return NextResponse.redirect(
-      new URL('/login?message=An error occurred during Microsoft sign-in', request.url),
+      { provider: 'microsoft', subject: claims.oid, tenant },
+      {
+        email: tenantIdentity && email?.endsWith('@gcet.edu.in') ? email : null,
+        name: claims.name,
+        unavailableMessage: 'Use your GCET Microsoft work or school account to create a contributor account.',
+      },
     )
+    return await completeOAuthSignIn(request, payload, 'microsoft', account)
+  } catch (error) {
+    if (error instanceof OAuthEnrollmentError) return oauthLoginError(request, error.message)
+    console.error('Microsoft sign-in failed:', error instanceof Error ? error.message : 'Unknown error')
+    return oauthLoginError(request, 'An error occurred during Microsoft sign-in.')
   }
-}
-
-function getBaseUrl(request: NextRequest): string {
-  const proto = request.headers.get('x-forwarded-proto') || 'http'
-  const host = request.headers.get('host') || 'localhost:3000'
-  return `${proto}://${host}`
-}
-
-function generateSecurePassword(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*'
-  const array = new Uint8Array(32)
-  crypto.getRandomValues(array)
-  return Array.from(array, (b) => chars[b % chars.length]).join('')
 }

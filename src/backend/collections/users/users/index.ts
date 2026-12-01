@@ -1,4 +1,4 @@
-import type { Access, CollectionConfig, FieldAccess } from 'payload'
+import { Forbidden, type Access, type CollectionConfig, type FieldAccess } from 'payload'
 import type { MongooseAdapter } from '@payloadcms/db-mongodb'
 
 import { isAdminAccess } from '@backend/access/is-admin-access'
@@ -8,6 +8,7 @@ import type { User } from '@/shared/types/payload-types'
 type LinkedProvider = NonNullable<User['linkedProviders']>[number]
 
 export const trustedUserProvisioning = Symbol('trusted user provisioning')
+export const verifiedOAuthEnrollment = Symbol('verified OAuth enrollment')
 
 const canSetPrivileges: FieldAccess = ({ req: { user } }) =>
   user?.isAdmin === true && user.canManageAdmins === true
@@ -76,6 +77,22 @@ export const Users: CollectionConfig = {
       },
     ],
     beforeChange: [
+      ({ data, operation, originalDoc, req }) => {
+        // Payload's first-user action bypasses collection create access.
+        if (operation === 'create' && req.payloadAPI !== 'local' && req.user?.isAdmin !== true) {
+          throw new Forbidden(req.t)
+        }
+        if (
+          operation === 'update' &&
+          typeof data.email === 'string' &&
+          data.email.trim().toLowerCase() !== originalDoc?.email?.trim().toLowerCase() &&
+          (req.payloadAPI !== 'local' || req.user) &&
+          req.user?.isAdmin !== true
+        ) {
+          throw new Forbidden(req.t)
+        }
+        return data
+      },
       ({ data, originalDoc }) => {
         if (data.isActive === false && originalDoc?.isActive !== false) {
           data.sessions = []
@@ -96,8 +113,8 @@ export const Users: CollectionConfig = {
         return data
       },
       // Ensure 'local' is in linkedProviders if a user sets a password
-      ({ data, originalDoc }) => {
-        if (data?.password) {
+      ({ context, data, originalDoc }) => {
+        if (data?.password && context.oauthEnrollment !== verifiedOAuthEnrollment) {
           const currentProviders: LinkedProvider[] = (originalDoc?.linkedProviders || data?.linkedProviders || []) as LinkedProvider[]
           if (!currentProviders.includes('local')) {
             data.linkedProviders = [...currentProviders, 'local']
