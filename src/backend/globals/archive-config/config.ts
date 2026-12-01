@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 
-import { isAdmin } from '@backend/access/is-admin'
+import { isAdminAccess } from '@backend/access/is-admin-access'
 
 const scheduleOptions = [
   { label: 'Hourly', value: 'hourly' },
@@ -20,8 +20,8 @@ const validateRetentionDays = (value: unknown) => {
 export const ArchiveConfig: GlobalConfig = {
   slug: 'archive-config',
   access: {
-    read: isAdmin,
-    update: isAdmin,
+    read: isAdminAccess,
+    update: isAdminAccess,
   },
   admin: {
     group: 'Editorial',

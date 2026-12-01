@@ -54,11 +54,6 @@ export default buildConfig({
     }
   },
   admin: {
-    autoLogin: process.env.PAYLOAD_PUBLIC_AUTO_LOGIN === 'true' ? {
-      email: 'admin@gcet.edu.in',
-      password: 'test',
-      prefillOnly: true,
-    } : false,
     meta: {
       title: 'GCET Blog Admin',
       titleSuffix: '- GCET Blog',

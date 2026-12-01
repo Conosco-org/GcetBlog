@@ -1,6 +1,7 @@
 import { getPayload, type Where } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import type { User } from '@shared/types/payload-types'
 import { PageHeader } from '@frontend/components/base/PageHeader'
 import { UsersTableClient } from '@frontend/features/admin/components/users-table-client'
@@ -21,9 +22,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
   const requestHeaders = await headers()
   const { user: currentUser } = await payload.auth({ headers: requestHeaders })
 
-  const fullCurrentUser = currentUser
-    ? await payload.findByID({ collection: 'users', id: currentUser.id, depth: 0 })
-    : null
+  if (!currentUser) redirect('/login')
+  if (currentUser.isAdmin !== true) redirect('/access-denied')
 
   const query = params.q || ''
   const page = Math.max(1, Number(params.page) || 1)
@@ -64,6 +64,9 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
       page,
       sort: '-createdAt',
       depth: 0,
+      user: currentUser,
+      overrideAccess: false,
+      select: { name: true, email: true, role: true, isAdmin: true, canManageAdmins: true, createdAt: true },
       where,
     }),
     payload.count({ collection: 'users', where: { role: { equals: 'editor' } } }),
@@ -93,8 +96,8 @@ export default async function AdminUsersPage({ searchParams }: PageProps) {
         currentPage={usersResult.page || page}
         totalItems={usersResult.totalDocs}
         pageSize={PAGE_SIZE}
-        currentUserId={fullCurrentUser?.id || ''}
-        currentUserCanManageAdmins={fullCurrentUser?.canManageAdmins === true}
+        currentUserId={currentUser.id}
+        currentUserCanManageAdmins={currentUser.canManageAdmins === true}
         query={query}
         roleFilter={roleFilter}
         adminFilter={adminFilter}

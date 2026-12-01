@@ -1,4 +1,5 @@
 import type { GlobalConfig } from 'payload'
+import { isAdminAccess } from '@backend/access/is-admin-access'
 
 import { link } from '@backend/fields/link'
 import { revalidateHeader } from './hooks/revalidate-header'
@@ -7,6 +8,7 @@ export const Header: GlobalConfig = {
   slug: 'header',
   access: {
     read: () => true,
+    update: isAdminAccess,
   },
   fields: [
     {

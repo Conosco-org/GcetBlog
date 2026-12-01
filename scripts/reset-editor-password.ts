@@ -4,6 +4,7 @@
  */
 
 import 'dotenv/config'
+import { randomBytes } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/backend/payload.config'
 
@@ -28,20 +29,24 @@ async function resetEditorPassword() {
     }
 
     const user = users.docs[0]
+    if (user.role !== 'editor' || user.isAdmin === true) {
+      throw new Error('Unexpected account privileges. Password was not changed.')
+    }
+    const password = randomBytes(32).toString('base64url')
 
     // Update the password
     await payload.update({
       collection: 'users',
       id: user.id,
       data: {
-        password: 'editor123',
+        password,
       },
     })
 
     console.log('✓ Password reset successfully!')
     console.log('\nLogin credentials:')
     console.log('Email: editor@gcet.edu.in')
-    console.log('Password: editor123')
+    console.log('Password:', password)
     console.log('Role:', user.role)
     console.log('\nLogin at: http://localhost:3000/login')
   } catch (error) {

@@ -26,6 +26,7 @@ export const Pages: CollectionConfig<'pages'> = {
     create: isAdminOrEditor,
     delete: isAdminOrEditor,
     read: publicOrAuthenticated,
+    readVersions: isAdminOrEditor,
     update: isAdminOrEditor,
   },
   // This config controls what's populated by default when a page is referenced

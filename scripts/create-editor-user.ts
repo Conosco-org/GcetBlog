@@ -4,6 +4,7 @@
  */
 
 import 'dotenv/config'
+import { randomBytes } from 'node:crypto'
 import { getPayload } from 'payload'
 import { trustedUserProvisioning } from '../src/backend/collections/users/users'
 import config from '../src/backend/payload.config'
@@ -23,27 +24,22 @@ async function createEditorUser() {
     })
 
     if (existingUsers.docs.length > 0) {
+      if (existingUsers.docs[0].role !== 'editor' || existingUsers.docs[0].isAdmin === true) {
+        throw new Error('The requested email already belongs to a different account type.')
+      }
       console.log('✓ Editor user already exists!')
       console.log('Email: editor@gcet.edu.in')
       console.log('You can reset the password if needed.')
       
-      // Update the existing user to ensure it has editor role
-      await payload.update({
-        collection: 'users',
-        id: existingUsers.docs[0].id,
-        data: {
-          role: 'editor',
-        },
-      })
-      console.log('✓ Updated user role to editor')
     } else {
+      const password = randomBytes(32).toString('base64url')
       // Create new editor user
       const user = await payload.create({
         collection: 'users',
         context: { userProvisioning: trustedUserProvisioning },
         data: {
           email: 'editor@gcet.edu.in',
-          password: 'editor123',
+          password,
           name: 'Editor User',
           role: 'editor',
         },
@@ -51,7 +47,7 @@ async function createEditorUser() {
 
       console.log('✓ Editor user created successfully!')
       console.log('Email: editor@gcet.edu.in')
-      console.log('Password: editor123')
+      console.log('Password:', password)
       console.log('Role: editor')
       console.log(`User ID: ${user.id}`)
     }

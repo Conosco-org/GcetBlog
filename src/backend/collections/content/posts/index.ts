@@ -40,6 +40,7 @@ export const Posts: CollectionConfig<'posts'> = {
     create: isAdminOrEditor,
     delete: contributorOwnNotPublished, // Contributors can delete their own unpublished posts, editors/admins can delete all
     read: postRead,
+    readVersions: isAdminOrEditor,
     update: contributorOwn, // Contributors can update their own posts, editors/admins can update all
   },
   // This config controls what's populated by default when a post is referenced

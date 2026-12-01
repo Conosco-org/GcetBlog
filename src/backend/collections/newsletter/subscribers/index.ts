@@ -1,7 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { v4 as uuidv4 } from 'uuid'
 import { isAdminOrEditor } from '@backend/access/is-admin-or-editor'
-import { anyone } from '@backend/access/anyone'
 
 export const NewsletterSubscribers: CollectionConfig = {
   slug: 'newsletter-subscribers',
@@ -19,8 +18,7 @@ export const NewsletterSubscribers: CollectionConfig = {
     read: isAdminOrEditor,
     update: isAdminOrEditor,
     delete: isAdminOrEditor,
-    // Public can subscribe (create) via the subscribe endpoint
-    create: anyone,
+    create: isAdminOrEditor,
   },
   hooks: {
     beforeChange: [
