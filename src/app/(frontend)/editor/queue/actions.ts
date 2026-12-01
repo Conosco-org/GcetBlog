@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
-import { isActivePendingReview } from '@backend/lib/post-api-permissions'
+import { isActivePendingReview, isPostEditor } from '@backend/lib/post-api-permissions'
 
 export async function approvePost(postId: string, editorNotes?: string) {
   try {
@@ -15,8 +15,7 @@ export async function approvePost(postId: string, editorNotes?: string) {
     const { user } = await payload.auth({ headers: requestHeaders })
 
     // Allow both editors and admins
-    const userRole = (user as { role: string })?.role
-    if (!user || (userRole !== 'editor' && userRole !== 'admin')) {
+    if (!user || !isPostEditor(user)) {
       throw new Error('Editor or admin access required')
     }
 
@@ -44,25 +43,9 @@ export async function approvePost(postId: string, editorNotes?: string) {
         publishedAt: new Date().toISOString(),
       },
       draft: false, // This publishes the draft
+      user,
+      context: { postApprovalNotes: editorNotes || '' },
     })
-
-    // Create audit log entry (we'll implement this collection later)
-    try {
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'approve_post',
-          resourceType: 'posts',
-          resourceId: postId,
-          user: user.id,
-          details: editorNotes || 'Post approved and published',
-          timestamp: new Date().toISOString(),
-        },
-      })
-    } catch (error) {
-      // Log collection might not exist yet, continue without it
-      console.error('Could not create audit log:', error)
-    }
 
     // Revalidate multiple paths
     revalidatePath('/editor/queue')
@@ -89,8 +72,7 @@ export async function requestChanges(postId: string, feedback: string) {
     const { user } = await payload.auth({ headers: requestHeaders })
 
     // Allow both editors and admins
-    const userRole = (user as { role: string })?.role
-    if (!user || (userRole !== 'editor' && userRole !== 'admin')) {
+    if (!user || !isPostEditor(user)) {
       throw new Error('Editor or admin access required')
     }
 
@@ -118,24 +100,8 @@ export async function requestChanges(postId: string, feedback: string) {
         _status: 'draft',
       },
       draft: true,
+      user,
     })
-
-    // Create audit log entry
-    try {
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'reject_post',
-          resourceType: 'posts',
-          resourceId: postId,
-          user: user.id,
-          details: `Changes requested: ${feedback}`,
-          timestamp: new Date().toISOString(),
-        },
-      })
-    } catch (error) {
-      console.error('Could not create audit log:', error)
-    }
 
     // Revalidate multiple paths to ensure UI updates
     revalidatePath('/editor/queue')
@@ -163,8 +129,7 @@ export async function deletePost(postId: string, reason: string) {
     const { user } = await payload.auth({ headers: requestHeaders })
 
     // Allow both editors and admins
-    const userRole = (user as { role: string })?.role
-    if (!user || (userRole !== 'editor' && userRole !== 'admin')) {
+    if (!user || !isPostEditor(user)) {
       throw new Error('Editor or admin access required')
     }
 
@@ -211,27 +176,12 @@ export async function deletePost(postId: string, reason: string) {
       // Continue with deletion even if notification fails
     }
 
-    // Create audit log entry before deletion
-    try {
-      await payload.create({
-        collection: 'admin-logs',
-        data: {
-          action: 'reject_post',
-          resourceType: 'posts',
-          resourceId: postId,
-          user: user.id,
-          details: `Post "${post.title}" rejected and deleted. Reason: ${reason}`,
-          timestamp: new Date().toISOString(),
-        },
-      })
-    } catch (error) {
-      console.error('Could not create audit log:', error)
-    }
-
     // Delete the post permanently
     await payload.delete({
       collection: 'posts',
       id: postId,
+      user,
+      context: { postRejectionReason: reason },
     })
 
     // Revalidate paths

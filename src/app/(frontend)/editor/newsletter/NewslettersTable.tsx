@@ -108,7 +108,7 @@ export function NewslettersTable({
                     </Button>
                     {newsletter.status === 'draft' && (
                       <Button variant="ghost" size="sm" asChild>
-                        <Link href={`/editor/newsletter/${newsletter.id}/edit`}>
+                        <Link href={`/editor/newsletter/compose?id=${newsletter.id}&mode=edit`}>
                           <Edit className="w-4 h-4" />
                         </Link>
                       </Button>

@@ -1,11 +1,11 @@
 import type { Access } from 'payload'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 /**
- * Access control: allows authenticated users or published content.
- * Used for content that should be public when published but require auth for drafts.
+ * Editorial users can read page drafts. Published pages are public.
  */
 export const publicOrAuthenticated: Access = ({ req: { user } }) => {
-  if (user) {
+  if (user && isPostEditor(user)) {
     return true
   }
 

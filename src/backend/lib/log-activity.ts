@@ -1,43 +1,40 @@
-import { getPayloadClient } from './payload-client'
-
-type ActionType =
-  | 'approve_post' | 'reject_post' | 'delete_post' | 'unpublish_post'
-  | 'approve_comment' | 'reject_comment' | 'spam_comment' | 'comment_reported'
-  | 'role_change' | 'user_action' | 'content_moderation'
-  | 'newsletter_sent' | 'newsletter_scheduled' | 'newsletter_deleted'
-  | 'digest_generated' | 'subscriber_imported' | 'subscriber_exported' | 'subscriber_status_changed'
-  | 'template_created' | 'template_updated' | 'template_published' | 'template_unpublished' | 'template_deleted'
+import type { Payload, PayloadRequest } from 'payload'
+import type { AdminLog } from '@shared/types/payload-types'
 
 interface LogActivityParams {
-  action: ActionType
-  actorId?: string
-  resourceType: 'posts' | 'comments' | 'users' | 'media' | 'newsletters' | 'newsletter-subscribers' | 'templates'
+  action: AdminLog['action']
+  actor: { id: string; name?: string | null }
+  resourceType: AdminLog['resourceType']
   resourceId: string
   resourceTitle?: string
   details?: string
   ipAddress?: string
 }
 
-export async function logActivity(params: LogActivityParams) {
+export async function logActivity(payload: Payload, params: LogActivityParams, req?: PayloadRequest) {
   try {
-    // Skip logging if no actor ID provided (required field)
-    if (!params.actorId) return
-    
-    const payload = await getPayloadClient()
     await payload.create({
       collection: 'admin-logs',
       data: {
         action: params.action,
         resourceType: params.resourceType,
         resourceId: params.resourceId,
-        user: params.actorId,
+        user: params.actor.id,
+        actorName: params.actor.name,
         details: params.details || params.resourceTitle || '',
         timestamp: new Date().toISOString(),
         ipAddress: params.ipAddress,
       },
       overrideAccess: true,
+      req,
+      depth: 0,
     })
   } catch (error) {
-    console.error('Failed to log activity:', error)
+    payload.logger.error({
+      err: error,
+      msg: 'Failed to log activity',
+      action: params.action,
+      resourceId: params.resourceId,
+    })
   }
 }

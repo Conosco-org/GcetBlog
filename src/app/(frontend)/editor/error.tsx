@@ -3,14 +3,12 @@
 import { useEffect } from 'react'
 import { Button } from '@frontend/components/ui/button'
 import { AlertTriangle } from 'lucide-react'
+import type { ErrorInfo } from 'next/error'
 
 export default function Error({
   error,
-  reset,
-}: {
-  error: Error & { digest?: string }
-  reset: () => void
-}) {
+  retry,
+}: ErrorInfo) {
   useEffect(() => {
     console.error('Editor error:', error)
   }, [error])
@@ -22,9 +20,9 @@ export default function Error({
       </div>
       <h2 className="text-2xl font-bold mb-2">Something went wrong!</h2>
       <p className="text-muted-foreground mb-6 text-center max-w-md">
-        {error.message || 'An unexpected error occurred in the editor dashboard.'}
+        {error instanceof globalThis.Error ? error.message : 'An unexpected error occurred in the editor dashboard.'}
       </p>
-      <Button onClick={reset}>Try again</Button>
+      <Button type="button" onClick={retry}>Try again</Button>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { Access } from 'payload'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 /**
  * Contributors can only access their own content.
@@ -7,15 +8,11 @@ import type { Access } from 'payload'
 export const contributorOwn: Access = ({ req: { user } }) => {
   if (!user) return false
 
-  const typedUser = user as unknown as Record<string, unknown>
+  if (isPostEditor(user)) return true
+  if (user.role !== 'contributor') return false
 
-  // Editors and admins can access everything
-  if (typedUser.role === 'editor' || typedUser.role === 'admin') {
-    return true
-  }
-
-  // Contributors can only access their own content
   return {
-    'authors.id': { equals: user.id },
+    authors: { in: [user.id] },
+    _status: { not_equals: 'published' },
   }
 }

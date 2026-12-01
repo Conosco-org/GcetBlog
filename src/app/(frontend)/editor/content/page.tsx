@@ -1,6 +1,10 @@
-import { getPayload } from 'payload'
+import { getPayload, type Where } from 'payload'
 import configPromise from '@payload-config'
 import { ContentManagerTabs } from './ContentManagerTabs'
+import { getPostPublisherNames } from '@backend/lib/post-publishers'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 
 // Force dynamic rendering for real-time data
 export const dynamic = 'force-dynamic'
@@ -13,40 +17,43 @@ interface PageProps {
 export default async function ContentManagerPage({ searchParams }: PageProps) {
   const params = await searchParams
   const payload = await getPayload({ config: configPromise })
-  const activeTab = params.tab || 'posts'
-  const page = parseInt(params.page || '1', 10)
-  const limit = parseInt(params.limit || '10', 10)
+  const { user } = await payload.auth({ headers: await headers() })
+  if (!user) redirect('/login')
+  if (!isPostEditor(user)) redirect('/contributor')
+  const activeTab = params.tab === 'comments' ? 'comments' : 'posts'
+  const page = Math.max(1, parseInt(params.page || '', 10) || 1)
+  const limit = Math.max(1, Math.min(100, parseInt(params.limit || '', 10) || 10))
+  const published: Where = { _status: { equals: 'published' } }
+  const approved: Where = { status: { equals: 'approved' } }
 
-  // Get only published posts
-  const posts = await payload.find({
-    collection: 'posts',
-    where: {
-      _status: { equals: 'published' },
-    },
-    depth: 2,
-    page,
-    limit,
-    sort: '-updatedAt',
-  })
-
-  // Get all categories for the filter dropdown
-  const categories = await payload.find({
-    collection: 'categories',
-    limit: 100,
-    sort: 'title',
-  })
-
-  // Get only approved comments
-  const comments = await payload.find({
-    collection: 'comments',
-    where: {
-      status: { equals: 'approved' },
-    },
-    depth: 2,
-    page,
-    limit,
-    sort: '-createdAt',
-  })
+  const [posts, comments, categories, otherCount] = await Promise.all([
+    activeTab === 'posts'
+      ? payload.find({
+          collection: 'posts',
+          where: published,
+          depth: 1,
+          populate: { users: { name: true }, categories: { title: true } },
+          page,
+          limit,
+          sort: '-updatedAt',
+        })
+      : null,
+    activeTab === 'comments'
+      ? payload.find({
+          collection: 'comments',
+          where: approved,
+          depth: 2,
+          page,
+          limit,
+          sort: '-createdAt',
+        })
+      : null,
+    payload.find({ collection: 'categories', limit: 100, sort: 'title' }),
+    activeTab === 'posts'
+      ? payload.count({ collection: 'comments', where: approved })
+      : payload.count({ collection: 'posts', where: published }),
+  ])
+  const publisherNames = posts ? await getPostPublisherNames(payload, posts.docs) : {}
 
   return (
     <div className="p-8 min-h-screen">
@@ -62,7 +69,10 @@ export default async function ContentManagerPage({ searchParams }: PageProps) {
 
       <ContentManagerTabs
         activeTab={activeTab}
+        limit={limit}
+        otherCount={otherCount.totalDocs}
         posts={posts}
+        publisherNames={publisherNames}
         categories={categories}
         comments={comments}
       />

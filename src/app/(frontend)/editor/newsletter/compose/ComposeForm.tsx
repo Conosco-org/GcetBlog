@@ -13,6 +13,8 @@ import { Button } from '@frontend/components/ui/button'
 import { Input } from '@/frontend/components/ui/input'
 import { Label } from '@/frontend/components/ui/label'
 import { RichTextEditor } from '@frontend/components/shared/rich-text-editor/RichTextEditor'
+import { htmlToLexical, htmlToPlainText } from '@frontend/components/shared/rich-text-editor'
+import { lexicalToHtml } from '@frontend/components/shared/rich-text-editor/lexicalToHtml'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/frontend/components/ui/card'
 import {
   Select,
@@ -26,6 +28,7 @@ import { Badge } from '@/frontend/components/ui/badge'
 import { Save, Send, Loader2, X } from 'lucide-react'
 import { useToast } from '@frontend/components/ui/use-toast'
 import type { Newsletter, Category, Post } from '@/shared/types/payload-types'
+import { createNewsletter, sendNewsletterNow, updateNewsletter } from '../actions'
 
 interface ComposeFormProps {
   newsletter: Newsletter | null
@@ -38,6 +41,7 @@ export function ComposeForm({ newsletter, categories, recentPosts }: ComposeForm
   const router = useRouter()
   const { toast } = useToast()
   const [isPending, startTransition] = useTransition()
+  const [campaignId, setCampaignId] = useState(newsletter?.id)
 
   // Form state
   const [title, setTitle] = useState(newsletter?.title ?? '')
@@ -49,7 +53,7 @@ export function ComposeForm({ newsletter, categories, recentPosts }: ComposeForm
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly'>(
     (newsletter?.frequency as 'daily' | 'weekly' | 'monthly') ?? 'weekly',
   )
-  const [content, setContent] = useState(newsletter?.content ? JSON.stringify(newsletter.content) : '')
+  const [content, setContent] = useState(() => newsletter?.content ? lexicalToHtml(newsletter.content) : '')
   const [selectedPosts, setSelectedPosts] = useState<string[]>(
     Array.isArray(newsletter?.posts)
       ? newsletter.posts.map((p) => (typeof p === 'object' && p && 'id' in p ? String(p.id) : String(p)))
@@ -75,13 +79,49 @@ export function ComposeForm({ newsletter, categories, recentPosts }: ComposeForm
     )
   }
 
-  const handleSave = (status: 'draft' | 'scheduled' | 'send') => {
-    startTransition(() => {
-      // TODO: Call server action
-      toast({
-        title: status === 'draft' ? 'Saved as draft' : status === 'scheduled' ? 'Scheduled' : 'Sending...',
-        description: 'Newsletter campaign updated.',
-      })
+  const handleSave = (status: 'draft' | 'send') => {
+    if (!title.trim() || !subject.trim()) {
+      toast({ title: 'Enter a campaign title and subject', variant: 'destructive' })
+      return
+    }
+    if (status === 'send' && (type === 'manual' ? !htmlToPlainText(content).trim() : !selectedPosts.length)) {
+      toast({ title: type === 'manual' ? 'Write the newsletter content' : 'Select posts for the digest', variant: 'destructive' })
+      return
+    }
+
+    startTransition(async () => {
+      try {
+        const data = {
+          title: title.trim(),
+          subject: subject.trim(),
+          previewText,
+          type,
+          frequency,
+          content: type === 'manual' ? { ...htmlToLexical(content) } : undefined,
+          posts: type === 'auto_digest' ? selectedPosts : [],
+          targetCategories: selectedCategories,
+        }
+        const saved = campaignId ? await updateNewsletter(campaignId, data) : await createNewsletter(data)
+        const id = campaignId || saved.id
+        if (!saved.success || !id) {
+          toast({ title: 'Campaign could not be saved', description: saved.message, variant: 'destructive' })
+          return
+        }
+        setCampaignId(id)
+        if (status === 'send') {
+          const sent = await sendNewsletterNow(id)
+          if (!sent.success) {
+            toast({ title: 'Send failed', description: sent.message, variant: 'destructive' })
+            return
+          }
+          toast({ title: sent.message })
+        } else {
+          toast({ title: 'Draft saved' })
+        }
+        router.push(`/editor/newsletter/${id}`)
+      } catch {
+        toast({ title: 'Campaign request failed', description: 'Check your connection and try again.', variant: 'destructive' })
+      }
     })
   }
 

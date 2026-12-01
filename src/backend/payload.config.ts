@@ -43,6 +43,16 @@ const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
 
 export default buildConfig({
+  onInit: (payload) => {
+    const jwt = payload.authStrategies.find(({ name }) => name === 'local-jwt')
+    if (!jwt) return
+
+    const authenticate = jwt.authenticate
+    jwt.authenticate = async (args) => {
+      const result = await authenticate(args)
+      return result.user?.isActive === false ? { ...result, user: null } : result
+    }
+  },
   admin: {
     autoLogin: process.env.PAYLOAD_PUBLIC_AUTO_LOGIN === 'true' ? {
       email: 'admin@gcet.edu.in',
@@ -144,14 +154,8 @@ export default buildConfig({
   jobs: {
     access: {
       run: ({ req }: { req: PayloadRequest }): boolean => {
-        // Allow logged in users to execute this endpoint (default)
-        if (req.user) return true
-
-        // If there is no logged in user, then check
-        // for the Vercel Cron secret to be present as an
-        // Authorization header:
-        const authHeader = req.headers.get('authorization')
-        return authHeader === `Bearer ${process.env.CRON_SECRET}`
+        const secret = process.env.CRON_SECRET
+        return Boolean(secret && req.headers.get('authorization') === `Bearer ${secret}`)
       },
     },
     tasks: [

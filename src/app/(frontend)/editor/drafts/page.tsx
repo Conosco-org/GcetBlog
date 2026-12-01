@@ -2,14 +2,16 @@ import { getPayload, type Where } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import type { User } from '@shared/types/payload-types'
+import Link from 'next/link'
+import { getActiveArchiveWhere } from '@backend/archive/service'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 import { EditorDraftsClient } from './EditorDraftsClient'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 interface PageProps {
-  searchParams: Promise<{ page?: string; q?: string }>
+  searchParams: Promise<{ page?: string; q?: string; tab?: string }>
 }
 
 export default async function EditorDraftsPage({ searchParams }: PageProps) {
@@ -21,43 +23,45 @@ export default async function EditorDraftsPage({ searchParams }: PageProps) {
     redirect('/login')
   }
 
-  const typedUser = user as User & { role: string }
-  const isAdmin = Boolean((typedUser as unknown as Record<string, unknown>).isAdmin)
-
-  if (typedUser.role !== 'editor' && !isAdmin) {
+  if (!isPostEditor(user)) {
     redirect('/dashboard')
   }
 
   const params = await searchParams
-  const page = parseInt(params.page || '1', 10)
-  const query = params.q || ''
+  const page = Math.max(1, parseInt(params.page || '', 10) || 1)
+  const query = params.q?.trim() || ''
   const pageSize = 12
+  const studentArticles = params.tab === 'students'
+  const authorIds = studentArticles
+    ? (await payload.find({
+        collection: 'users',
+        where: { role: { equals: 'contributor' } },
+        select: { role: true },
+        depth: 0,
+        pagination: false,
+      })).docs.map((author) => author.id)
+    : [user.id]
 
-  // Build where clause for drafts authored by this editor
-  const where: Where = {
-    and: [
-      { _status: { equals: 'draft' } },
-      { authors: { contains: typedUser.id } },
-    ],
-  }
-
-  // Add search query if provided
-  if (query) {
-    where.and = [
-      ...(where.and as Where[]),
-      {
-        or: [
-          { title: { contains: query } },
-          { content: { contains: query } },
-        ],
-      } as Where,
-    ]
-  }
+  const conditions: Where[] = [
+    { _status: { equals: 'draft' } },
+    { authors: { in: authorIds } },
+    getActiveArchiveWhere(),
+  ]
+  if (query) conditions.push({ title: { like: query } })
 
   const drafts = await payload.find({
     collection: 'posts',
-    where,
-    depth: 2,
+    where: { and: conditions },
+    draft: true,
+    depth: 0,
+    select: {
+      title: true,
+      slug: true,
+      updatedAt: true,
+      reviewStatus: true,
+      authors: true,
+      populatedAuthors: true,
+    },
     limit: pageSize,
     page,
     sort: '-updatedAt',
@@ -66,16 +70,31 @@ export default async function EditorDraftsPage({ searchParams }: PageProps) {
   return (
     <div className="p-8 min-h-screen">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold">My Drafts</h1>
-        <p className="text-muted-foreground">Manage your draft posts</p>
+        <h1 className="text-3xl font-bold">Drafts</h1>
       </div>
+
+      <nav aria-label="Drafts" className="mb-6 flex gap-6 border-b">
+        {[
+          { label: 'My Drafts', href: '/editor/drafts', active: !studentArticles },
+          { label: 'Student Articles', href: '/editor/drafts?tab=students', active: studentArticles },
+        ].map(({ label, href, active }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? 'page' : undefined}
+            className={active ? 'border-b-2 border-primary pb-2 font-medium text-primary' : 'pb-2 text-muted-foreground'}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
 
       <EditorDraftsClient
         drafts={drafts.docs}
         totalPages={drafts.totalPages}
         currentPage={drafts.page || 1}
         totalItems={drafts.totalDocs}
-        pageSize={pageSize}
+        studentArticles={studentArticles}
         query={query}
       />
     </div>

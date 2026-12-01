@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, FieldAccess } from 'payload'
+import type { MongooseAdapter } from '@payloadcms/db-mongodb'
 
 import { isAdminAccess } from '@backend/access/is-admin-access'
 import { adminOrSelf } from '@backend/access/admin-or-self'
@@ -57,16 +58,16 @@ export const Users: CollectionConfig = {
         // This makes the update non-blocking and happens after the login completes
         setTimeout(async () => {
           try {
-            await payload.update({
-              collection: 'users',
-              id: user.id,
-              data: {
-                lastLoginAt: new Date().toISOString(),
-                lastActiveAt: new Date().toISOString(),
-                loginCount: (user.loginCount || 0) + 1,
+            const now = new Date()
+            const users = (payload.db as MongooseAdapter).collections.users
+            await users.updateOne(
+              { _id: user.id },
+              {
+                $set: { lastLoginAt: now, lastActiveAt: now },
+                $inc: { loginCount: 1 },
               },
-              overrideAccess: true,
-            })
+              { timestamps: false },
+            )
           } catch (error) {
             // Silently fail - login tracking is not critical
             console.error('Failed to update login tracking:', error)
@@ -75,6 +76,12 @@ export const Users: CollectionConfig = {
       },
     ],
     beforeChange: [
+      ({ data, originalDoc }) => {
+        if (data.isActive === false && originalDoc?.isActive !== false) {
+          data.sessions = []
+        }
+        return data
+      },
       ({ context, data, operation, req }) => {
         // Payload's first-user registration can create with access overridden.
         if (
@@ -230,6 +237,10 @@ export const Users: CollectionConfig = {
       name: 'isActive',
       type: 'checkbox',
       defaultValue: true,
+      access: {
+        create: ({ req: { user } }) => user?.isAdmin === true,
+        update: ({ req: { user } }) => user?.isAdmin === true,
+      },
       admin: {
         position: 'sidebar',
         description: 'Deactivate instead of deleting accounts',

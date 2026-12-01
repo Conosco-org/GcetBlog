@@ -46,6 +46,7 @@ import { FeedbackDialog } from '@/frontend/components/shared/FeedbackDialog'
 import type { Post, Category } from '@/shared/types/payload-types'
 
 interface ContentManagerClientProps {
+  publisherNames: Record<string, string>
   posts: { 
     docs: Post[]
     totalDocs: number
@@ -58,7 +59,7 @@ interface ContentManagerClientProps {
   categories: { docs: Category[] }
 }
 
-export default function ContentManagerClient({ posts, categories }: ContentManagerClientProps) {
+export default function ContentManagerClient({ posts, categories, publisherNames }: ContentManagerClientProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -397,6 +398,9 @@ export default function ContentManagerClient({ posts, categories }: ContentManag
                       })}
                     </span>
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Published by {publisherNames[post.id] || 'Unknown'}
+                  </p>
                 </div>
               )
             })
@@ -410,6 +414,7 @@ export default function ContentManagerClient({ posts, categories }: ContentManag
               <TableRow>
                 <TableHead>Title</TableHead>
                 <TableHead>Author</TableHead>
+                <TableHead>Published by</TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Updated</TableHead>
@@ -419,7 +424,7 @@ export default function ContentManagerClient({ posts, categories }: ContentManag
             <TableBody>
               {filteredPosts.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-12 text-muted-foreground">
+                  <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
                     No posts found matching your filters
                   </TableCell>
                 </TableRow>
@@ -448,6 +453,7 @@ export default function ContentManagerClient({ posts, categories }: ContentManag
                       </div>
                     </TableCell>
                     <TableCell>{authors}</TableCell>
+                    <TableCell>{publisherNames[post.id] || 'Unknown'}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{postCategories}</Badge>
                     </TableCell>

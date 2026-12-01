@@ -76,6 +76,8 @@ export async function DELETE(
     await payload.delete({
       collection: 'posts',
       id,
+      user,
+      overrideAccess: false,
     })
 
     // Revalidate paths
@@ -121,7 +123,9 @@ export async function PATCH(
 
     const incomingMetaDescription =
       typeof body?.meta?.description === 'string' ? body.meta.description : undefined
-    const metaError = validateMetaDescription(incomingMetaDescription)
+    const metaError = body?.meta?.description !== undefined
+      ? validateMetaDescription(incomingMetaDescription)
+      : null
     if (metaError) {
       return NextResponse.json({ message: metaError }, { status: 400 })
     }
@@ -213,6 +217,8 @@ export async function PATCH(
       id: id,
       data: updateData,
       draft: !isPublishing, // draft: false when publishing to create proper published version
+      user,
+      overrideAccess: false,
     })
 
     // Revalidate if publishing

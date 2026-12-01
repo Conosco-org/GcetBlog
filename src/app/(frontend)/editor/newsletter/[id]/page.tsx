@@ -17,7 +17,6 @@ import {
   MousePointerClick,
   AlertTriangle,
   Edit,
-  Send,
   Users,
 } from 'lucide-react'
 
@@ -103,14 +102,6 @@ export default async function NewsletterDetailPage({ params }: { params: Promise
                 <Link href={`/editor/newsletter/compose?id=${id}&mode=edit`}>
                   <Edit className="w-4 h-4 mr-2" />
                   Edit
-                </Link>
-              </Button>
-            )}
-            {newsletter.status === 'draft' && (
-              <Button asChild>
-                <Link href={`/editor/newsletter/${id}/send`}>
-                  <Send className="w-4 h-4 mr-2" />
-                  Send Now
                 </Link>
               </Button>
             )}

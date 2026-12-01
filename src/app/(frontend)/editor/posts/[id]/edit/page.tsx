@@ -6,6 +6,7 @@ import { lexicalToHtml } from '@frontend/components/shared/rich-text-editor/lexi
 import { PostForm } from './PostForm'
 import type { Post } from '@shared/types/payload-types'
 import { toISTDateTimeInput } from '@shared/lib/date-time-ist'
+import { getPostAuthorIds, isPostEditor } from '@backend/lib/post-api-permissions'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -25,9 +26,9 @@ export default async function EditPostPage({ params }: PageProps) {
     redirect('/login')
   }
 
-  const isAdmin = Boolean((user as unknown as Record<string, unknown>).isAdmin)
-  if (!user.role || (!['contributor', 'editor'].includes(user.role) && !isAdmin)) {
-    redirect('/editor')
+  const editor = isPostEditor(user)
+  if (!editor && user.role !== 'contributor') {
+    redirect('/contributor')
   }
 
   // Fetch the post
@@ -46,13 +47,8 @@ export default async function EditPostPage({ params }: PageProps) {
   if (!post) notFound()
 
   // Contributors can only edit their own posts
-  if (user.role === 'contributor') {
-    const authorIds = (post.authors || []).map((a: unknown) =>
-      typeof a === 'object' && a !== null && 'id' in a ? String((a as { id: unknown }).id) : String(a)
-    )
-    if (!authorIds.includes(String(user.id))) {
-      redirect('/contributor')
-    }
+  if (!editor && !getPostAuthorIds(post).includes(String(user.id))) {
+    redirect('/contributor')
   }
 
   // Fetch categories

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
+import { logActivity } from '@backend/lib/log-activity'
 
 export async function GET(request: NextRequest) {
   try {
@@ -64,6 +65,13 @@ export async function GET(request: NextRequest) {
 
     const csv = csvRows.join('\n')
     const filename = `subscribers-${new Date().toISOString().slice(0, 10)}.csv`
+    await logActivity(payload, {
+      action: 'subscriber_exported',
+      actor: user,
+      resourceType: 'newsletter-subscribers',
+      resourceId: 'csv',
+      details: `Exported ${result.docs.length} subscribers`,
+    })
 
     return new NextResponse(csv, {
       status: 200,

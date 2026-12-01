@@ -43,7 +43,7 @@ export class SmtpProvider implements EmailProvider {
       },
       pool: config.pool ?? true,
       maxConnections: config.maxConnections ?? 5,
-    } as nodemailer.TransportOptions)
+    })
   }
 
   async send(message: EmailMessage): Promise<SendResult> {

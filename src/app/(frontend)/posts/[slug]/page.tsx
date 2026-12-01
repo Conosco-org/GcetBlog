@@ -21,6 +21,7 @@ import { PostEngagement } from './PostEngagement'
 import { NewsletterSignup } from '@frontend/features/newsletter/components/newsletter-signup'
 import { InstagramEmbedLoader } from '@frontend/components/instagram-embed-loader'
 import { publishedVisibilityWhere } from '@frontend/features/posts/lib/post-validation'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 export const dynamic = 'force-dynamic'
 
@@ -244,9 +245,10 @@ export async function generateMetadata({ params: paramsPromise, searchParams: se
 }
 
 const queryPostBySlug = cache(async ({ slug, previewId }: { slug: string; previewId?: string }) => {
-  const { isEnabled: draft } = await draftMode()
-
   const payload = await getPayload({ config: configPromise })
+  const { isEnabled } = await draftMode()
+  const user = isEnabled ? (await payload.auth({ headers: await nextHeaders() })).user : null
+  const draft = Boolean(user && (isPostEditor(user) || user.role === 'contributor'))
 
   if (draft && previewId) {
     try {
@@ -254,7 +256,8 @@ const queryPostBySlug = cache(async ({ slug, previewId }: { slug: string; previe
         collection: 'posts',
         id: previewId,
         draft: true,
-        overrideAccess: true,
+        overrideAccess: false,
+        user,
       })
       if (previewPost.slug === slug) return previewPost
     } catch {
@@ -266,7 +269,8 @@ const queryPostBySlug = cache(async ({ slug, previewId }: { slug: string; previe
     collection: 'posts',
     draft,
     limit: 1,
-    overrideAccess: draft,
+    overrideAccess: false,
+    user: draft ? user : null,
     pagination: false,
     where: {
       and: [
