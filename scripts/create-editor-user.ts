@@ -5,6 +5,7 @@
 
 import 'dotenv/config'
 import { getPayload } from 'payload'
+import { trustedUserProvisioning } from '../src/backend/collections/users/users'
 import config from '../src/backend/payload.config'
 
 async function createEditorUser() {
@@ -39,6 +40,7 @@ async function createEditorUser() {
       // Create new editor user
       const user = await payload.create({
         collection: 'users',
+        context: { userProvisioning: trustedUserProvisioning },
         data: {
           email: 'editor@gcet.edu.in',
           password: 'editor123',

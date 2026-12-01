@@ -1,5 +1,7 @@
 import type { CollectionSlug, GlobalSlug, Payload, PayloadRequest, File } from 'payload'
 
+import { trustedUserProvisioning } from '../../collections/users/users'
+
 import { contactForm as contactFormData } from './contact-form'
 import { contact as contactPageData } from './contact-page'
 import { home } from './home'
@@ -137,6 +139,7 @@ export const seed = async ({
     }),
     payload.create({
       collection: 'users',
+      context: { userProvisioning: trustedUserProvisioning },
       data: {
         name: 'Admin User',
         email: 'admin@gcet.edu.in',
@@ -148,6 +151,7 @@ export const seed = async ({
     }),
     payload.create({
       collection: 'users',
+      context: { userProvisioning: trustedUserProvisioning },
       data: {
         name: 'Editor User',
         email: 'editor@gcet.edu.in',

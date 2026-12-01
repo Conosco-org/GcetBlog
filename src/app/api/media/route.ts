@@ -29,6 +29,7 @@ export async function GET(request: NextRequest) {
 
     const result = await payload.find({
       collection: 'media',
+      depth: 0,
       limit,
       page,
       sort,

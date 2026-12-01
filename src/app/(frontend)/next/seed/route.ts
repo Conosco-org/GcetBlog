@@ -6,6 +6,10 @@ import { headers } from 'next/headers'
 export const maxDuration = 60 // This function can run for a maximum of 60 seconds
 
 export async function POST(): Promise<Response> {
+  if (process.env.NODE_ENV !== 'development') {
+    return new Response('Not found', { status: 404 })
+  }
+
   const payload = await getPayload({ config })
   const requestHeaders = await headers()
 
@@ -17,14 +21,12 @@ export async function POST(): Promise<Response> {
     collection: 'users',
   })
 
-  // Allow seeding if no users exist OR if user is authenticated
-  if (!user && userCount.totalDocs > 0) {
+  if (userCount.totalDocs > 0 && (user?.isAdmin !== true || user.canManageAdmins !== true)) {
     return new Response('Action forbidden. Please login as admin to seed the database.', { status: 403 })
   }
 
   try {
     // Create a Payload request object to pass to the Local API for transactions
-    // If no user exists, create a temporary admin context for seeding
     const payloadReq = user 
       ? await createLocalReq({ user }, payload)
       : await createLocalReq({}, payload)
