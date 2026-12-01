@@ -2,6 +2,7 @@ import { draftMode } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
+import { isPostEditor, getPostAuthorIds } from '@backend/lib/post-api-permissions'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
     const result = await payload.auth({ headers: request.headers })
     user = result.user
     
-    if (!user || !['editor', 'admin', 'contributor'].includes(user.role || '')) {
+    if (!user || (!isPostEditor(user) && user.role !== 'contributor')) {
       return new Response('Forbidden - You must be logged in to preview drafts.', { status: 403 })
     }
   } catch (error) {
@@ -37,7 +38,8 @@ export async function GET(request: Request) {
         collection: 'posts',
         id,
         draft: true,
-        overrideAccess: true,
+        overrideAccess: false,
+        user,
       })
     } else {
       const result = await payload.find({
@@ -45,7 +47,8 @@ export async function GET(request: Request) {
         where: { slug: { equals: slug } },
         limit: 1,
         draft: true,
-        overrideAccess: true,
+        overrideAccess: false,
+        user,
       })
       post = result.docs[0]
     }
@@ -58,12 +61,8 @@ export async function GET(request: Request) {
   }
 
   // Contributors can only preview their own unpublished posts
-  if (user.role === 'contributor') {
-    const authorIds = (post.authors || []).map((a: unknown) =>
-      typeof a === 'object' && a !== null && 'id' in a ? String((a as { id: unknown }).id) : String(a)
-    )
-    
-    const isAuthor = authorIds.includes(String(user.id))
+  if (!isPostEditor(user)) {
+    const isAuthor = getPostAuthorIds(post).includes(String(user.id))
     const isPublished = post._status === 'published'
 
     if (!isAuthor) {

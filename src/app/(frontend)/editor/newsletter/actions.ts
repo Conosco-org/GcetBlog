@@ -10,9 +10,19 @@
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { revalidatePath } from 'next/cache'
+import { headers } from 'next/headers'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
+import { logActivity } from '@backend/lib/log-activity'
 
 import { sendNewsletter, generateDigest } from '@backend/lib/email/sender'
 import { getEmailService } from '@backend/lib/email'
+
+async function requireNewsletterEditor() {
+  const payload = await getPayload({ config: configPromise })
+  const { user } = await payload.auth({ headers: await headers() })
+  if (!user || !isPostEditor(user)) throw new Error('Editor access required')
+  return { payload, user }
+}
 
 export type ActionResult = {
   success: boolean
@@ -34,7 +44,11 @@ export async function createNewsletter(data: {
   targetCategories?: string[]
 }): Promise<ActionResult> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload } = await requireNewsletterEditor()
+
+    if (!data.title?.trim() || !data.subject?.trim()) {
+      return { success: false, message: 'Enter a campaign title and subject.' }
+    }
 
     const newsletter = await payload.create({
       collection: 'newsletters',
@@ -83,12 +97,26 @@ export async function updateNewsletter(
   },
 ): Promise<ActionResult> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload } = await requireNewsletterEditor()
+
+    const campaign = await payload.findByID({ collection: 'newsletters', id, depth: 0 })
+    if (campaign.status !== 'draft' || data.title?.trim() === '' || data.subject?.trim() === '') {
+      return { success: false, message: 'Only drafts with a campaign title and subject can be edited.' }
+    }
 
     await payload.update({
       collection: 'newsletters',
       id,
-      data: data as never,
+      data: {
+        title: data.title,
+        subject: data.subject,
+        previewText: data.previewText,
+        type: data.type,
+        frequency: data.frequency,
+        content: data.content as never,
+        posts: data.posts,
+        targetCategories: data.targetCategories,
+      },
     })
 
     revalidatePath('/editor/newsletter')
@@ -111,7 +139,7 @@ export async function updateNewsletter(
  */
 export async function deleteNewsletter(id: string): Promise<ActionResult> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload, user } = await requireNewsletterEditor()
 
     // Check status first
     const newsletter = await payload.findByID({
@@ -130,6 +158,10 @@ export async function deleteNewsletter(id: string): Promise<ActionResult> {
     await payload.delete({
       collection: 'newsletters',
       id,
+    })
+    await logActivity(payload, {
+      action: 'newsletter_deleted', actor: user, resourceType: 'newsletters', resourceId: id,
+      details: newsletter.title,
     })
 
     revalidatePath('/editor/newsletter')
@@ -161,7 +193,7 @@ export async function sendTestNewsletter(
       }
     }
 
-    const payload = await getPayload({ config: configPromise })
+    const { payload } = await requireNewsletterEditor()
 
     // Save test recipients to newsletter
     await payload.update({
@@ -206,6 +238,7 @@ export async function sendTestNewsletter(
  */
 export async function sendNewsletterNow(id: string): Promise<ActionResult> {
   try {
+    const { payload, user } = await requireNewsletterEditor()
     const result = await sendNewsletter(id)
 
     if (!result.success) {
@@ -215,6 +248,10 @@ export async function sendNewsletterNow(id: string): Promise<ActionResult> {
       }
     }
 
+    await logActivity(payload, {
+      action: 'newsletter_sent', actor: user, resourceType: 'newsletters', resourceId: id,
+      details: `Sent to ${result.sent} subscribers`,
+    })
     revalidatePath('/editor/newsletter')
     revalidatePath(`/editor/newsletter/${id}`)
     return {
@@ -238,7 +275,11 @@ export async function scheduleNewsletter(
   scheduledFor: Date,
 ): Promise<ActionResult> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload, user } = await requireNewsletterEditor()
+    const campaign = await payload.findByID({ collection: 'newsletters', id, depth: 0 })
+    if (campaign.status !== 'draft' || !(scheduledFor instanceof Date) || scheduledFor.getTime() <= Date.now()) {
+      return { success: false, message: 'Choose a future time for a draft campaign.' }
+    }
 
     await payload.update({
       collection: 'newsletters',
@@ -247,6 +288,10 @@ export async function scheduleNewsletter(
         status: 'scheduled',
         scheduledFor: scheduledFor.toISOString(),
       },
+    })
+    await logActivity(payload, {
+      action: 'newsletter_scheduled', actor: user, resourceType: 'newsletters', resourceId: id,
+      details: campaign.title,
     })
 
     revalidatePath('/editor/newsletter')
@@ -271,6 +316,7 @@ export async function generateAndSendDigest(
   frequency: 'daily' | 'weekly' | 'monthly',
 ): Promise<ActionResult> {
   try {
+    await requireNewsletterEditor()
     const result = await generateDigest(frequency)
 
     if (!result.created) {
@@ -319,7 +365,7 @@ export async function exportSubscribers(filters?: {
   frequency?: string
 }): Promise<{ success: boolean; csv?: string; message: string }> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload } = await requireNewsletterEditor()
 
     const where: Record<string, { equals: string }> = {}
     if (filters?.status) where.status = { equals: filters.status }
@@ -368,7 +414,7 @@ export async function exportSubscribers(filters?: {
  */
 export async function importSubscribers(csvContent: string): Promise<ActionResult> {
   try {
-    const payload = await getPayload({ config: configPromise })
+    const { payload } = await requireNewsletterEditor()
 
     const lines = csvContent.trim().split('\n')
     if (lines.length < 2) {

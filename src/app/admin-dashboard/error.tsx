@@ -9,8 +9,11 @@ import type { ErrorInfo } from 'next/error'
 
 export default function AdminDashboardError({
   error,
-  unstable_retry: retry,
-}: ErrorInfo & { error: Error & { digest?: string } }) {
+  retry,
+}: ErrorInfo) {
+  const digest = typeof error === 'object' && error && 'digest' in error && typeof error.digest === 'string'
+    ? error.digest
+    : null
   useEffect(() => {
     console.error('Admin Dashboard Error:', error)
   }, [error])
@@ -28,9 +31,9 @@ export default function AdminDashboardError({
           <p className="text-sm text-muted-foreground">
             An error occurred while loading the admin dashboard. This could be a temporary issue.
           </p>
-          {error.digest && (
+          {digest && (
             <p className="text-xs text-muted-foreground font-mono bg-muted px-3 py-1.5 rounded-md">
-              Error ID: {error.digest}
+              Error ID: {digest}
             </p>
           )}
           <div className="flex gap-3 justify-center">

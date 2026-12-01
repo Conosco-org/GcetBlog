@@ -50,9 +50,10 @@ export const trackPublication: CollectionBeforeChangeHook<Post> = async ({
 
   if (status === 'published') {
     data.publishedBy = wasPublished ? live.publishedBy ?? null : editor?.id ?? null
-    if (!wasPublished) {
-      const approved = originalDoc.reviewStatus === 'pending_review' || typeof context.postApprovalNotes === 'string'
-      actions?.set(originalDoc.id, approved ? 'approve_post' : 'publish_post')
+    if (originalDoc.reviewStatus === 'pending_review') {
+      actions?.set(originalDoc.id, 'approve_post')
+    } else if (!wasPublished) {
+      actions?.set(originalDoc.id, 'publish_post')
     }
   } else if (wasPublished) {
     actions?.set(originalDoc.id, 'unpublish_post')
@@ -69,8 +70,7 @@ export const logPostChange: CollectionAfterChangeHook<Post> = async ({
   let action = actions?.get(doc.id)
   let notes = ''
 
-  if (action === 'approve_post' || typeof context.postApprovalNotes === 'string') {
-    action = 'approve_post'
+  if (action === 'approve_post') {
     notes = typeof context.postApprovalNotes === 'string' ? context.postApprovalNotes : ''
   } else if (previousDoc?.reviewStatus === 'pending_review' && doc.reviewStatus === 'requesting_changes') {
     action = 'reject_post'

@@ -3,7 +3,7 @@ import type { Metadata } from 'next'
 import { PayloadRedirects } from '@frontend/components/shared/payload-redirects'
 import configPromise from '@payload-config'
 import { getPayload, type RequiredDataFromCollectionSlug } from 'payload'
-import { draftMode } from 'next/headers'
+import { draftMode, headers } from 'next/headers'
 import React, { cache } from 'react'
 import { homeStatic } from '@backend/endpoints/seed/home-static'
 
@@ -17,6 +17,7 @@ import { LivePreviewListener } from '@frontend/components/shared/live-preview-li
 import { HeroSection, FeaturesSection, CTASection } from '@frontend/components/landing'
 import { HomePosts, FeaturedPosts } from '@frontend/features/posts/components'
 import { publishedVisibilityWhere } from '@frontend/features/posts/lib/post-validation'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 type Args = {
   params: Promise<{
@@ -144,16 +145,18 @@ export async function generateMetadata({ params: paramsPromise }: Args): Promise
 }
 
 const queryPageBySlug = cache(async ({ slug }: { slug: string }) => {
-  const { isEnabled: draft } = await draftMode()
-
   const payload = await getPayload({ config: configPromise })
+  const { isEnabled } = await draftMode()
+  const user = isEnabled ? (await payload.auth({ headers: await headers() })).user : null
+  const draft = Boolean(user && isPostEditor(user))
 
   const result = await payload.find({
     collection: 'pages',
     draft,
     limit: 1,
     pagination: false,
-    overrideAccess: draft,
+    overrideAccess: false,
+    user: draft ? user : null,
     where: {
       slug: {
         equals: slug,

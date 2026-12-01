@@ -11,6 +11,7 @@
  */
 
 import { getPayload } from 'payload'
+import type { MongooseAdapter } from '@payloadcms/db-mongodb'
 import configPromise from '@payload-config'
 import { render } from '@react-email/render'
 import React from 'react'
@@ -116,16 +117,16 @@ export async function sendNewsletter(
     return { success: false, totalRecipients: 0, sent: 0, failed: 0, errors: ['Newsletter not found'] }
   }
 
-  if (newsletter.status === 'sent') {
-    return { success: false, totalRecipients: 0, sent: 0, failed: 0, errors: ['Newsletter already sent'] }
+  // Claim the live campaign before delivering email. Repeated requests and the
+  // scheduled worker can race without sending the same campaign twice.
+  const campaigns = (payload.db as MongooseAdapter).collections.newsletters
+  const claimed = await campaigns.findOneAndUpdate(
+    { _id: newsletterId, status: { $in: ['draft', 'scheduled'] } },
+    { $set: { status: 'sending' } },
+  ).select('_id').lean()
+  if (!claimed) {
+    return { success: false, totalRecipients: 0, sent: 0, failed: 0, errors: ['This campaign is not ready to send'] }
   }
-
-  // 2. Mark as sending
-  await payload.update({
-    collection: 'newsletters',
-    id: newsletterId,
-    data: { status: 'sending' },
-  })
 
   try {
     // 3. Query active, confirmed subscribers matching target categories

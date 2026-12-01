@@ -22,8 +22,11 @@ export const revalidatePost: CollectionAfterChangeHook<Post> = ({
     }
 
     // If the post was previously published, we need to revalidate the old path
-    if (previousDoc._status === 'published' && doc._status !== 'published') {
-      const oldPath = `/posts/${previousDoc.slug}`
+    const unpublished = context.postActions instanceof Map
+      ? context.postActions.get(doc.id) === 'unpublish_post'
+      : previousDoc?._status === 'published' && doc._status !== 'published'
+    if (unpublished) {
+      const oldPath = `/posts/${previousDoc?.slug ?? doc.slug}`
 
       payload.logger.info(`Revalidating old post at path: ${oldPath}`)
 

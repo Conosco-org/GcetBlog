@@ -8,6 +8,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 import PageClient from './page.client'
 import { notFound } from 'next/navigation'
+import { publishedVisibilityWhere } from '@frontend/features/posts/lib/post-validation'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,13 +24,15 @@ export default async function Page({ params: paramsPromise }: Args) {
 
   const sanitizedPageNumber = Number(pageNumber)
 
-  if (!Number.isInteger(sanitizedPageNumber)) notFound()
+  if (!Number.isSafeInteger(sanitizedPageNumber) || sanitizedPageNumber < 1) notFound()
 
   const posts = await payload.find({
     collection: 'posts',
     depth: 1,
     limit: 12,
     page: sanitizedPageNumber,
+    where: publishedVisibilityWhere(),
+    sort: '-publishedAt',
     overrideAccess: false,
   })
 

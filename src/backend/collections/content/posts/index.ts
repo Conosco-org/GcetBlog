@@ -9,7 +9,7 @@ import {
   lexicalEditor,
 } from '@payloadcms/richtext-lexical'
 
-import { publicOrAuthenticated } from '@backend/access/public-or-authenticated'
+import { postRead } from '@backend/access/post-read'
 import { contributorOwn } from '@backend/access/contributor-own'
 import { contributorOwnNotPublished } from '@backend/access/contributor-own-not-published'
 import { isAdminOrEditor } from '@backend/access/is-admin-or-editor'
@@ -32,13 +32,14 @@ import {
 import { slugField } from '@backend/fields/slug'
 import { isPostEditor } from '@backend/lib/post-api-permissions'
 import { logPostChange, logPostDeletion, trackPostWriteMode, trackPublication } from './hooks/editorialActivity'
+import { enforceContributorPostUpdate, filterContributorPostUpdate } from './hooks/contributorPostUpdate'
 
 export const Posts: CollectionConfig<'posts'> = {
   slug: 'posts',
   access: {
     create: isAdminOrEditor,
     delete: contributorOwnNotPublished, // Contributors can delete their own unpublished posts, editors/admins can delete all
-    read: publicOrAuthenticated,
+    read: postRead,
     update: contributorOwn, // Contributors can update their own posts, editors/admins can update all
   },
   // This config controls what's populated by default when a post is referenced
@@ -558,11 +559,12 @@ export const Posts: CollectionConfig<'posts'> = {
     ...slugField(),
   ],
   hooks: {
-    beforeOperation: [trackPostWriteMode],
+    beforeOperation: [filterContributorPostUpdate, trackPostWriteMode],
     afterChange: [logPostChange, revalidatePost],
     afterRead: [populateAuthors],
     afterDelete: [logPostDeletion, revalidateDelete],
     beforeChange: [
+      enforceContributorPostUpdate,
       trackPublication,
       // Hook 1: Auto-calculate readTime from content
       async ({ data, operation }) => {

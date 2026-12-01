@@ -6,6 +6,9 @@ import {
   isActivePendingReview,
   isPostEditor,
 } from '../src/backend/lib/post-api-permissions'
+import { logPostChange } from '../src/backend/collections/content/posts/hooks/editorialActivity'
+import type { AdminLog, Post } from '../src/shared/types/payload-types'
+import type { PayloadRequest } from 'payload'
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message)
@@ -58,5 +61,30 @@ assert(
   'archived posts must not be reviewable',
 )
 assert(!isActivePendingReview(ownPublished), 'published posts must not re-enter review actions')
+
+const activity: Pick<AdminLog, 'action' | 'details'>[] = []
+const post = { id: 'post-1', title: 'Updated article', _status: 'draft' } as Post
+const req = {
+  user: editor,
+  payload: {
+    create: async ({ data }: { data: Pick<AdminLog, 'action' | 'details'> }) => {
+      activity.push(data)
+    },
+  },
+} as unknown as PayloadRequest
+
+await logPostChange({
+  context: {
+    postActions: new Map([[post.id, 'update_post']]),
+    postApprovalNotes: 'Earlier approval notes',
+  },
+  doc: post,
+  previousDoc: post,
+  operation: 'update',
+  req,
+} as unknown as Parameters<typeof logPostChange>[0])
+
+assert(activity[0]?.action === 'update_post', 'editing must not inherit an earlier approval action')
+assert(activity[0]?.details === post.title, 'editing must not inherit earlier approval notes')
 
 console.log('Post workflow verification passed')
