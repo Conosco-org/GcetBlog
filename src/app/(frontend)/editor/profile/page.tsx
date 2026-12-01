@@ -48,10 +48,6 @@ export default function ProfilePage() {
   const [bio, setBio] = useState('')
   const [savingProfile, setSavingProfile] = useState(false)
 
-  // Email form
-  const [email, setEmail] = useState('')
-  const [savingEmail, setSavingEmail] = useState(false)
-
   // Password form
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -82,12 +78,10 @@ export default function ProfilePage() {
         setUser(fullUser)
         setName(fullUser.name || '')
         setBio(fullUser.bio || '')
-        setEmail(fullUser.email || '')
       } else {
         setUser(userData)
         setName(userData.name || '')
         setBio(userData.bio || '')
-        setEmail(userData.email || '')
       }
     } catch {
       router.push('/login')
@@ -125,42 +119,6 @@ export default function ProfilePage() {
       toast({ title: 'Error', description: 'Network error. Please try again.', variant: 'destructive' })
     } finally {
       setSavingProfile(false)
-    }
-  }
-
-  async function handleSaveEmail(e: React.FormEvent) {
-    e.preventDefault()
-    if (!user) return
-    if (email === user.email) {
-      toast({ title: 'No changes', description: 'Email is the same as current.' })
-      return
-    }
-
-    setSavingEmail(true)
-    try {
-      const res = await fetch(`/api/users/${user.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email }),
-      })
-
-      if (res.ok) {
-        const updated = await res.json()
-        setUser((prev) => prev ? { ...prev, ...updated.doc } : prev)
-        toast({ title: 'Email updated', description: 'Your email has been changed.' })
-      } else {
-        const err = await res.json().catch(() => ({}))
-        toast({
-          title: 'Error',
-          description: err.errors?.[0]?.message || err.message || 'Failed to update email.',
-          variant: 'destructive',
-        })
-      }
-    } catch {
-      toast({ title: 'Error', description: 'Network error. Please try again.', variant: 'destructive' })
-    } finally {
-      setSavingEmail(false)
     }
   }
 
@@ -411,25 +369,8 @@ export default function ProfilePage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleSaveEmail} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your@email.com"
-                required
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button type="submit" disabled={savingEmail} title="Update Email" aria-label="Update Email">
-                {savingEmail ? <Loader2 className="h-4 w-4 sm:mr-2 animate-spin" /> : <Save className="h-4 w-4 sm:mr-2" />}
-                <span className="hidden sm:inline">Update Email</span>
-              </Button>
-            </div>
-          </form>
+          <p className="break-all text-sm">{user.email}</p>
+          <p className="mt-2 text-sm text-muted-foreground">Contact the blog administrator to change your email address.</p>
         </CardContent>
       </Card>
 

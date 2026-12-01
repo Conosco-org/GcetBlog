@@ -4,13 +4,14 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { redirect } from 'next/navigation'
 import { cookies, headers } from 'next/headers'
+import { safeSignInRedirect } from '@shared/lib/safe-sign-in-redirect'
 
 export async function loginAction(formData: FormData) {
   const payload = await getPayload({ config })
 
   const email = formData.get('email') as string
   const password = formData.get('password') as string
-  const redirectTo = formData.get('redirectTo') as string | null
+  const redirectTo = safeSignInRedirect(formData.get('redirectTo')?.toString())
 
   if (!email || !password) {
     return { error: 'Email and password are required' }
@@ -41,8 +42,7 @@ export async function loginAction(formData: FormData) {
       const user = result.user
       let redirectPath: string
       
-      if (redirectTo && redirectTo.startsWith('/')) {
-        // Use the redirect parameter if it's a safe internal path
+      if (redirectTo) {
         redirectPath = redirectTo
       } else {
         // Default role-based redirect

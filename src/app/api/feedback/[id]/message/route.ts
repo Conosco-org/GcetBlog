@@ -36,7 +36,9 @@ export async function POST(
       feedback = await payload.findByID({
         collection: 'feedback',
         id: feedbackId,
-        depth: 2,
+        depth: 0,
+        user,
+        overrideAccess: false,
       })
     } catch {
       return NextResponse.json(
@@ -81,6 +83,8 @@ export async function POST(
         status: 'active', // Mark as active when new message is added
       },
       user,
+      depth: 0,
+      overrideAccess: true,
     })
 
     return NextResponse.json({ success: true, feedback: updatedFeedback })

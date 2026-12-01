@@ -1,4 +1,5 @@
 import type { GlobalConfig } from 'payload'
+import { isAdminAccess } from '@backend/access/is-admin-access'
 
 import { link } from '@backend/fields/link'
 import { revalidateFooter } from './hooks/revalidate-footer'
@@ -7,6 +8,7 @@ export const Footer: GlobalConfig = {
   slug: 'footer',
   access: {
     read: () => true,
+    update: isAdminAccess,
   },
   fields: [
     {

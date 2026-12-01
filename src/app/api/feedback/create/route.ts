@@ -90,6 +90,8 @@ export async function POST(request: NextRequest) {
         messages,
       },
       user,
+      depth: 0,
+      overrideAccess: true,
     })
 
     return NextResponse.json(feedback, { status: 201 })

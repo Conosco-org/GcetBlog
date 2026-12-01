@@ -4,6 +4,7 @@
  */
 
 import 'dotenv/config'
+import { randomBytes } from 'node:crypto'
 import { getPayload } from 'payload'
 import config from '../src/backend/payload.config'
 
@@ -27,6 +28,10 @@ async function setSuperadminPassword() {
     }
 
     const user = users.docs[0]
+    if (user.isAdmin !== true || user.canManageAdmins !== true) {
+      throw new Error('Unexpected account privileges. Password was not changed.')
+    }
+    const password = randomBytes(32).toString('base64url')
 
     console.log('✓ User found!')
     console.log(`  Name: ${user.name}`)
@@ -39,9 +44,7 @@ async function setSuperadminPassword() {
       collection: 'users',
       id: user.id,
       data: {
-        password: 'superadmin123',
-        isActive: true,
-        linkedProviders: ['local'],
+        password,
       },
       overrideAccess: true,
     })
@@ -50,7 +53,7 @@ async function setSuperadminPassword() {
     console.log('\nLogin Credentials:')
     console.log('==================')
     console.log('Email: superadmin@gcet.edu.in')
-    console.log('Password: superadmin123')
+    console.log('Password:', password)
     console.log('\nYou can now login at: http://localhost:3000/login\n')
   } catch (error) {
     console.error('Error setting password:', error)

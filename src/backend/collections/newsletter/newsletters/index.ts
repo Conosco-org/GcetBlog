@@ -25,6 +25,7 @@ export const Newsletters: CollectionConfig = {
   },
   access: {
     read: isAdminOrEditor,
+    readVersions: isAdminOrEditor,
     create: isAdminOrEditor,
     update: isAdminOrEditor,
     delete: isAdminOrEditor,

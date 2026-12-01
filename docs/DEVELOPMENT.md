@@ -805,7 +805,7 @@ pnpm run test:contributor
 ```
 
 This script will:
-1. Create an editor user: `editor@gcet.edu.in` / `editor123`
+1. Run `npx tsx scripts/create-editor-user.ts` to create the local editor account and generate its password.
 2. Create a contributor user: `contributor@gcet.edu.in` / `contributor123`
 3. Create a post with `requesting_changes` status (with editor feedback)
 4. Create a post with `pending_review` status

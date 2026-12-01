@@ -1,10 +1,11 @@
 import type { CollectionConfig, Where } from 'payload'
 import { isAdminOrEditor } from '@backend/access/is-admin-or-editor'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 /** Field-level access helper: checks if the requesting user is an editor or admin */
 const isEditorFieldAccess = ({ req }: { req: { user: unknown } }): boolean => {
-  const user = req.user as { role?: string } | undefined
-  return user?.role === 'editor' || user?.role === 'admin'
+  const user = req.user as Parameters<typeof isPostEditor>[0] | null
+  return Boolean(user && isPostEditor(user))
 }
 
 export const Comments: CollectionConfig = {
@@ -31,7 +32,7 @@ export const Comments: CollectionConfig = {
         status: { equals: 'approved' },
       }
     },
-    create: () => true, // Anyone can create comments (we'll validate in hooks)
+    create: () => false, // Comments are created through the signed-in submission action.
     update: isAdminOrEditor,
     delete: isAdminOrEditor,
   },
@@ -77,6 +78,7 @@ export const Comments: CollectionConfig = {
     {
       name: 'authorEmail',
       type: 'email',
+      access: { read: isEditorFieldAccess },
       admin: {
         condition: (data) => !data.author,
         description: 'Email for anonymous comments (not displayed publicly)',
@@ -332,12 +334,14 @@ export const Comments: CollectionConfig = {
   hooks: {
     beforeChange: [
       ({ req, operation, data, originalDoc }) => {
-        // Auto-approve comments from editors
         if (operation === 'create' && req.user) {
-          const user = req.user as { role: string }
-          if (user.role === 'editor') {
-            data.status = 'approved'
+          // Accept only the comment input. The server owns authorship and moderation.
+          const inputFields = ['post', 'content', 'parent']
+          for (const key of Object.keys(data)) {
+            if (!inputFields.includes(key)) delete data[key]
           }
+          data.author = req.user.id
+          data.status = isPostEditor(req.user) ? 'approved' : 'pending'
         }
 
         // Set IP address and user agent for new comments
@@ -345,11 +349,6 @@ export const Comments: CollectionConfig = {
           // IP address will be set by the server action that creates the comment
           data.ipAddress = data.ipAddress || 'unknown'
           data.userAgent = req.headers.get?.('user-agent') || 'unknown'
-        }
-
-        // Set author from authenticated user if not provided
-        if (operation === 'create' && req.user && !data.author) {
-          data.author = req.user.id
         }
 
         if (operation === 'create' && data.status === 'pending') {
@@ -368,6 +367,7 @@ export const Comments: CollectionConfig = {
             data.reviewQueueAgeStartedAt = null
           }
         }
+        return data
       },
     ],
   },

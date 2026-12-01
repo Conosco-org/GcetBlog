@@ -1,6 +1,7 @@
 import { getPayload } from 'payload'
 import configPromise from '@payload-config'
 import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@frontend/components/ui/card'
 import { Badge } from '@frontend/components/ui/badge'
@@ -27,6 +28,8 @@ export default async function AdminDashboard() {
   const payload = await getPayload({ config: configPromise })
   const requestHeaders = await headers()
   const { user } = await payload.auth({ headers: requestHeaders })
+  if (!user) redirect('/login')
+  if (user.isAdmin !== true) redirect('/access-denied')
 
   const typedUser = user as User
 

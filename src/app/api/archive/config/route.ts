@@ -7,7 +7,7 @@ import { validateArchiveConfigBody } from '@backend/archive/config-validation'
 
 const isAdminUser = (user: unknown): user is { id: string; role?: string; isAdmin?: boolean } => {
   const typedUser = user as { role?: string; isAdmin?: boolean } | undefined
-  return typedUser?.role === 'admin' || typedUser?.isAdmin === true
+  return typedUser?.isAdmin === true
 }
 
 export async function GET(request: NextRequest) {

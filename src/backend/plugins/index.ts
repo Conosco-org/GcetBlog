@@ -13,6 +13,7 @@ import { beforeSyncWithSearch } from '@backend/search/beforeSync'
 
 import { Page, Post } from '@shared/types/payload-types'
 import { getServerSideURL } from '@shared/lib/get-url'
+import { isAdminAccess } from '@backend/access/is-admin-access'
 
 const generateTitle: GenerateTitle<Post | Page> = ({ doc }) => {
   return doc?.title ? `${doc.title} | GCET Blog` : 'GCET Blog'
@@ -28,6 +29,7 @@ export const plugins: Plugin[] = [
   redirectsPlugin({
     collections: ['pages', 'posts'],
     overrides: {
+      access: { create: isAdminAccess, update: isAdminAccess, delete: isAdminAccess },
       // @ts-expect-error - This is a valid override, mapped fields don't resolve to the same type
       fields: ({ defaultFields }) => {
         return defaultFields.map((field) => {
@@ -60,8 +62,12 @@ export const plugins: Plugin[] = [
       payment: false,
     },
     formOverrides: {
+      access: { create: isAdminAccess, update: isAdminAccess, delete: isAdminAccess },
       fields: ({ defaultFields }) => {
         return defaultFields.map((field) => {
+          if (field.type === 'array' && field.name === 'emails') {
+            return { ...field, access: { ...field.access, read: ({ req: { user } }) => user?.isAdmin === true } }
+          }
           if ('name' in field && field.name === 'confirmationMessage') {
             return {
               ...field,
@@ -80,11 +86,15 @@ export const plugins: Plugin[] = [
         })
       },
     },
+    formSubmissionOverrides: {
+      access: { read: isAdminAccess, delete: isAdminAccess },
+    },
   }),
   searchPlugin({
     collections: ['posts'],
     beforeSync: beforeSyncWithSearch,
     searchOverrides: {
+      access: { update: isAdminAccess, delete: isAdminAccess },
       fields: ({ defaultFields }) => {
         return [...defaultFields, ...searchFields]
       },

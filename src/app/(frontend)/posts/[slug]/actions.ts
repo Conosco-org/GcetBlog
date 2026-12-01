@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import config from '@payload-config'
 import { revalidatePath } from 'next/cache'
 import { getMeUser } from '@backend/lib/get-me-user'
+import { isPostEditor } from '@backend/lib/post-api-permissions'
 
 export async function submitComment(formData: FormData) {
   const payload = await getPayload({ config })
@@ -34,18 +35,16 @@ export async function submitComment(formData: FormData) {
     }
 
     // Auto-approve comments from admin, editor, or superadmin
-    const userRole = user.role
-    const isAdmin = (user as unknown as { isAdmin?: boolean }).isAdmin === true
-    const commentStatus = (userRole === 'admin' || userRole === 'editor' || isAdmin) ? 'approved' : 'pending'
+    const commentStatus = isPostEditor(user) ? 'approved' : 'pending'
 
     // Create the comment with authenticated user
     await payload.create({
       collection: 'comments',
+      user,
+      overrideAccess: true,
       data: {
         post: postId,
         content,
-        author: user.id,
-        status: commentStatus,
         ...(parentId ? { parent: parentId } : {}),
       },
     })

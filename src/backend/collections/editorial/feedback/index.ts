@@ -1,14 +1,23 @@
-import type { CollectionConfig } from 'payload'
+import type { Access, CollectionConfig, Where } from 'payload'
 
-import { isAuthenticated } from '@backend/access/is-authenticated'
+import { isAdminAccess } from '@backend/access/is-admin-access'
+
+const feedbackRead: Access = ({ req: { user } }) => {
+  if (!user) return false
+  if (user.isAdmin === true) return true
+  const participant: Where = {
+    or: [{ contributor: { equals: user.id } }, { editor: { equals: user.id } }],
+  }
+  return participant
+}
 
 export const Feedback: CollectionConfig = {
   slug: 'feedback',
   access: {
-    create: isAuthenticated,
-    delete: isAuthenticated,
-    read: isAuthenticated,
-    update: isAuthenticated,
+    create: () => false,
+    delete: isAdminAccess,
+    read: feedbackRead,
+    update: () => false,
   },
   admin: {
     useAsTitle: 'title',

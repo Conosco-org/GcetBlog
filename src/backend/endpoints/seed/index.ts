@@ -1,4 +1,5 @@
 import type { CollectionSlug, GlobalSlug, Payload, PayloadRequest, File } from 'payload'
+import { randomBytes } from 'node:crypto'
 
 import { trustedUserProvisioning } from '../../collections/users/users'
 
@@ -34,6 +35,10 @@ export const seed = async ({
   payload: Payload
   req: PayloadRequest
 }): Promise<void> => {
+  const adminPassword = process.env.GCET_SEED_ADMIN_PASSWORD
+  if (!adminPassword || adminPassword.length < 16) {
+    throw new Error('GCET_SEED_ADMIN_PASSWORD must contain at least 16 characters')
+  }
   payload.logger.info('Seeding database...')
 
   // we need to clear the media directory before seeding
@@ -133,7 +138,7 @@ export const seed = async ({
       data: {
         name: 'Demo Author',
         email: 'demo-author@example.com',
-        password: 'password',
+        password: randomBytes(32).toString('base64url'),
         role: 'contributor',
       },
     }),
@@ -143,7 +148,7 @@ export const seed = async ({
       data: {
         name: 'Admin User',
         email: 'admin@gcet.edu.in',
-        password: 'admin123',
+        password: adminPassword,
         role: 'editor',
         isAdmin: true,
         canManageAdmins: true,
@@ -155,7 +160,7 @@ export const seed = async ({
       data: {
         name: 'Editor User',
         email: 'editor@gcet.edu.in',
-        password: 'editor123',
+        password: randomBytes(32).toString('base64url'),
         role: 'editor',
       },
     }),
@@ -164,7 +169,7 @@ export const seed = async ({
       data: {
         name: 'Contributor User',
         email: 'contributor@gcet.edu.in',
-        password: 'contributor123',
+        password: randomBytes(32).toString('base64url'),
         role: 'contributor',
       },
     }),
